@@ -13,6 +13,14 @@ import { MockApi, PROJECT_ID } from './mock-server.js';
 
 let dir: string;
 let cleanup: () => Promise<void>;
+
+async function waitFor(condition: () => boolean, timeoutMs = 5000): Promise<void> {
+	const deadline = Date.now() + timeoutMs;
+	while (!condition()) {
+		if (Date.now() > deadline) throw new Error('waitFor: timed out');
+		await new Promise((resolve) => setTimeout(resolve, 5));
+	}
+}
 beforeEach(async () => {
 	({ dir, cleanup } = await tempDir());
 });
@@ -150,10 +158,18 @@ describe('run (in-process)', () => {
 				interactive: true,
 				env: { UISQUEEZY_API_URL: api.url },
 			});
-			const answers = ['uisq_pat_good', 'css,js', '', 'lib/tokens.js', 'n'];
+			// Each answer is sent once its prompt is shown: readline drops lines typed while no
+			// question is pending (e.g. during the token lookup), which made a fixed delay flaky.
+			const answers: [prompt: string, answer: string][] = [
+				['Access token (input hidden): ', 'uisq_pat_good'],
+				['Formats (', 'css,js'],
+				['Path for css', ''],
+				['Path for js', 'lib/tokens.js'],
+				['to .gitignore?', 'n'],
+			];
 			const pending = run(['init'], ctx);
-			for (const answer of answers) {
-				await new Promise((resolve) => setTimeout(resolve, 30));
+			for (const [prompt, answer] of answers) {
+				await waitFor(() => output().out.includes(prompt));
 				stdin.write(`${answer}\n`);
 			}
 			expect(await pending).toBe(ExitCode.OK);
