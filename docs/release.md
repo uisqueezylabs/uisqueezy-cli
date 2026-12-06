@@ -57,6 +57,9 @@ For each package, open **Settings → Trusted Publisher → GitHub Actions** and
 | Repository | `uisqueezy-cli` |
 | Workflow filename | `release.yml` |
 | Environment name | `npm` |
+| Allowed actions | **`npm publish`** ticked |
+
+Entries created after 2026-09-03 allow only `npm stage publish` by default. `release.yml` runs a direct `npm publish`, which is then refused with `403 … OIDC permission denied for this action`.
 
 ## Every release
 
