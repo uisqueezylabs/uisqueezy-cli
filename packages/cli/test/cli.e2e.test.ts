@@ -1,0 +1,321 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { read, runCli, tempDir, write } from './helpers.js';
+import { MockApi, OTHER_PROJECT_ID, PROJECT_ID } from './mock-server.js';
+
+let api: MockApi;
+let dir: string;
+let cleanup: () => Promise<void>;
+
+beforeAll(async () => {
+	api = await new MockApi().start();
+});
+afterAll(() => api.stop());
+beforeEach(async () => {
+	({ dir, cleanup } = await tempDir());
+	api.requests.length = 0;
+	api.failures = [];
+});
+afterEach(() => cleanup());
+
+/** `token: null` runs without UISQUEEZY_TOKEN. */
+const cli = (
+	args: string[],
+	token: string | null = 'uisq_pat_good',
+	env: Record<string, string> = {},
+) =>
+	runCli(args, {
+		cwd: dir,
+		env: { UISQUEEZY_API_URL: api.url, UISQUEEZY_TOKEN: token ?? undefined, ...env },
+	});
+
+const writeConfig = (config: object) =>
+	write(join(dir, 'uisqueezy.config.json'), JSON.stringify(config, null, 2));
+
+const baseConfig = {
+	projectId: PROJECT_ID,
+	outputs: [
+		{ format: 'css', path: 'src/styles/acme.css' },
+		{ format: 'js', path: 'src/tokens/acme.tokens.js', options: { types: true } },
+	],
+};
+
+describe('init → pull → 304 → change → --check → pull → --check', () => {
+	it('runs the whole flow with the exit codes CI depends on', async () => {
+		await write(
+			join(dir, 'package.json'),
+			JSON.stringify({ devDependencies: { tailwindcss: '4', typescript: '5' } }),
+		);
+
+		const init = await cli(['init', '--yes']);
+		expect(init.stderr).toBe('');
+		expect(init.code).toBe(0);
+		const config = JSON.parse(await read(join(dir, 'uisqueezy.config.json')));
+		expect(config).toEqual({
+			$schema: 'https://unpkg.com/@uisqueezy/config@1/schema.json',
+			projectId: PROJECT_ID,
+			apiUrl: api.url,
+			outputs: [
+				{ format: 'tailwind', path: 'src/styles/acme.tailwind.css' },
+				{ format: 'ts', path: 'src/tokens/acme.tokens.ts' },
+			],
+		});
+		expect(await read(join(dir, '.gitignore'))).toBe('.uisqueezy/\n');
+		expect(JSON.stringify(config)).not.toContain('uisq_pat');
+
+		const first = await cli(['pull']);
+		expect([first.code, first.stdout]).toEqual([
+			0,
+			expect.stringContaining('created  src/styles/acme.tailwind.css'),
+		]);
+		expect(await read(join(dir, 'src/tokens/acme.tokens.ts'))).toBe(
+			api.files.ts!.replace('{modes}', 'all'),
+		);
+		expect(
+			api
+				.exportRequests()
+				.every((r) =>
+					/^uisqueezy-cli\/\d+\.\d+\.\d+ \(node /.test(String(r.headers['user-agent'])),
+				),
+		).toBe(true);
+
+		api.requests.length = 0;
+		const again = await cli(['pull']);
+		expect(again.code).toBe(0);
+		expect(again.stdout).toContain('All 2 file(s) are up to date.');
+		expect(api.exportRequests().map((r) => r.status)).toEqual([304, 304]);
+		expect(api.exportRequests().every((r) => r.headers['if-none-match'])).toBe(true);
+
+		api.files.tailwind = '@theme inline {\n\t--color-blue: var(--acme-blue-2);\n}\n';
+		const check = await cli(['pull', '--check']);
+		expect(check.code).toBe(1);
+		expect(check.stderr).toContain('differs    src/styles/acme.tailwind.css');
+		expect(check.stderr).toContain('1 of 2 file(s) out of date');
+		expect(await read(join(dir, 'src/styles/acme.tailwind.css'))).not.toContain('acme-blue-2');
+
+		const update = await cli(['pull']);
+		expect(update.stdout).toMatch(/updated\s+src\/styles\/acme\.tailwind\.css/);
+		expect(update.stdout).toMatch(/unchanged\s+src\/tokens\/acme\.tokens\.ts/);
+		expect(await read(join(dir, 'src/styles/acme.tailwind.css'))).toContain('acme-blue-2');
+
+		const clean = await cli(['pull', '--check']);
+		expect([clean.code, clean.stderr]).toEqual([0, '']);
+	});
+});
+
+describe('pull', () => {
+	it('--check without a cache (fresh CI checkout) compares content; CRLF checkouts count as equal', async () => {
+		await writeConfig({
+			projectId: PROJECT_ID,
+			outputs: [
+				{ format: 'css', path: 'acme.css' },
+				{ format: 'scss', path: '_acme.scss' },
+			],
+		});
+		await write(join(dir, 'acme.css'), api.files.css!.replace(/\n/g, '\r\n'));
+		const check = await cli(['pull', '--check', '--json']);
+		expect(check.code).toBe(1);
+		expect(JSON.parse(check.stdout)).toEqual({
+			command: 'pull --check',
+			ok: false,
+			files: [
+				{ format: 'css', path: 'acme.css', status: 'unchanged', notModified: false },
+				{ format: 'scss', path: '_acme.scss', status: 'missing', notModified: false },
+			],
+		});
+		expect(api.exportRequests().every((r) => !r.headers['if-none-match'])).toBe(true);
+		await expect(readFile(join(dir, '_acme.scss'))).rejects.toThrow();
+		await expect(readFile(join(dir, '.uisqueezy/cache/state.json'))).rejects.toThrow();
+	});
+
+	it('sends modes and options; js with types writes the .d.ts too', async () => {
+		await writeConfig({
+			projectId: PROJECT_ID,
+			outputs: [
+				{ format: 'ts', path: 't.ts', modes: ['theme/dark', 'density/compact'] },
+				{ format: 'tailwind', path: 'tw.css', options: { resetDefaults: true } },
+				{ format: 'js', path: 'lib/t.js', options: { types: true } },
+			],
+		});
+		const result = await cli(['pull']);
+		expect(result.code).toBe(0);
+		expect(api.exportRequests().map((r) => decodeURIComponent(r.url.split('?')[1]!))).toEqual([
+			'format=ts&modes=theme/dark,density/compact',
+			'format=tailwind&resetDefaults=true',
+			'format=js',
+			'format=dts',
+		]);
+		expect(await read(join(dir, 'lib/t.d.ts'))).toBe(api.files.dts);
+		expect(await read(join(dir, 'tw.css'))).toContain('/* reset */');
+	});
+
+	it('a locally edited file is downloaded again (no stale ETag) and overwritten', async () => {
+		await writeConfig(baseConfig);
+		await cli(['pull']);
+		await write(join(dir, 'src/styles/acme.css'), 'edited by hand');
+		api.requests.length = 0;
+		const result = await cli(['pull']);
+		expect(result.stdout).toMatch(/updated\s+src\/styles\/acme\.css/);
+		expect(api.exportRequests()[0]!.headers['if-none-match']).toBeUndefined();
+		expect(api.exportRequests()[1]!.status).toBe(304);
+		expect(await read(join(dir, 'src/styles/acme.css'))).toBe(api.files.css);
+	});
+
+	it('finds the config in a parent directory and writes relative to it', async () => {
+		await writeConfig(baseConfig);
+		const { mkdir } = await import('node:fs/promises');
+		await mkdir(join(dir, 'packages/app'), { recursive: true });
+		const result = await runCli(['pull', '-q'], {
+			cwd: join(dir, 'packages/app'),
+			env: { UISQUEEZY_API_URL: api.url, UISQUEEZY_TOKEN: 'uisq_pat_good' },
+		});
+		expect([result.code, result.stdout, result.stderr]).toEqual([0, '', '']);
+		expect(await read(join(dir, 'src/styles/acme.css'))).toBe(api.files.css);
+	});
+
+	it('retries 5xx and network errors, then exits 4', async () => {
+		await writeConfig(baseConfig);
+		api.failures = [{ status: 503 }, { status: 502 }];
+		const recovered = await cli(['pull', '-q']);
+		expect(recovered.code).toBe(0);
+
+		api.failures = [{ status: 500 }, { status: 500 }, { status: 500 }];
+		const failed = await cli(['pull']);
+		expect(failed.code).toBe(4);
+		expect(failed.stderr).toContain('UISqueezy server error (HTTP 500)');
+
+		const unreachable = await cli(['pull', '--api-url', 'http://127.0.0.1:9']);
+		expect(unreachable.code).toBe(4);
+		expect(unreachable.stderr).toContain('Could not reach 127.0.0.1:9');
+	});
+
+	it('unknown mode → exit 2 with the server message', async () => {
+		await writeConfig({
+			projectId: PROJECT_ID,
+			outputs: [{ format: 'ts', path: 't.ts', modes: ['theme/sepia'] }],
+		});
+		const result = await cli(['pull']);
+		expect(result.code).toBe(2);
+		expect(result.stderr).toContain('Available modes: theme/default, theme/dark');
+	});
+});
+
+describe('auth and config errors', () => {
+	beforeEach(() => writeConfig(baseConfig));
+
+	it.each([
+		['missing token', null, 'UISQUEEZY_TOKEN is not set'],
+		['malformed token', 'abc123', 'does not look like a UISqueezy access token'],
+		['unknown token', 'uisq_pat_nope', 'The access token was rejected: Invalid access token.'],
+		['revoked token', 'uisq_pat_revoked', 'revoked'],
+		['token without export:read', 'uisq_pat_mcponly', 'export:read scope'],
+		['token of another project', 'uisq_pat_other', 'Check projectId in uisqueezy.config.json'],
+	])('%s → exit 3', async (_name, token, message) => {
+		const result = await cli(['pull'], token);
+		expect(result.code).toBe(3);
+		expect(result.stderr).toContain(message);
+	});
+
+	it('--json prints a structured error on stdout', async () => {
+		const result = await cli(['pull', '--json'], 'uisq_pat_mcponly');
+		expect(result.code).toBe(3);
+		expect(JSON.parse(result.stdout).error).toMatchObject({
+			code: 'INSUFFICIENT_SCOPE',
+			exitCode: 3,
+		});
+	});
+
+	it('--token-env reads another variable', async () => {
+		const result = await cli(['pull', '-q', '--token-env', 'DS_TOKEN'], null, {
+			DS_TOKEN: 'uisq_pat_good',
+		});
+		expect(result.code).toBe(0);
+	});
+
+	it('a token in the config → exit 2, invalid config → exit 2 with the location', async () => {
+		await writeConfig({ ...baseConfig, token: 'uisq_pat_good' });
+		const token = await cli(['pull']);
+		expect(token.code).toBe(2);
+		expect(token.stderr).toContain('token: Do not put access tokens in the config file');
+		expect(token.stderr).toContain('revoke the token');
+
+		await writeConfig({ projectId: PROJECT_ID, outputs: [{ format: 'swift', path: 'x' }] });
+		const invalid = await cli(['pull']);
+		expect([invalid.code, invalid.stderr]).toEqual([
+			2,
+			expect.stringContaining('outputs[0].format: Unknown format "swift"'),
+		]);
+
+		await writeFile(join(dir, 'uisqueezy.config.json'), '{ "projectId": ');
+		expect((await cli(['pull'])).code).toBe(2);
+	});
+
+	it('usage errors → exit 2', async () => {
+		expect((await cli(['pull', '--yes'])).code).toBe(2);
+		expect((await cli(['deploy'])).code).toBe(2);
+		expect((await cli(['pull', '--nope'])).code).toBe(2);
+		expect((await cli([])).code).toBe(2);
+		expect((await cli(['--help'])).code).toBe(0);
+	});
+});
+
+describe('status', () => {
+	it('shows token, project and file states', async () => {
+		await writeConfig(baseConfig);
+		await cli(['pull']);
+		await write(join(dir, 'src/styles/acme.css'), 'edited');
+		const result = await cli(['status', '--json']);
+		expect(result.code).toBe(0);
+		const body = JSON.parse(result.stdout);
+		expect(body.project).toEqual({ id: PROJECT_ID, name: 'Acme', slug: 'acme' });
+		expect(body.token.scopes).toEqual(['export:read']);
+		expect(body.files.map((f: { path: string; state: string }) => `${f.path}:${f.state}`)).toEqual([
+			'src/styles/acme.css:modified',
+			'src/tokens/acme.tokens.js:ok',
+			'src/tokens/acme.tokens.d.ts:ok',
+		]);
+		const text = await cli(['status']);
+		expect(text.stdout).toContain('Project  Acme (acme)');
+	});
+
+	it('a token that cannot pull the configured project → exit 3', async () => {
+		await writeConfig(baseConfig);
+		const other = await cli(['status'], 'uisq_pat_other');
+		expect(other.code).toBe(3);
+		expect(other.stderr).toContain(`belongs to project ${OTHER_PROJECT_ID}`);
+		const scope = await cli(['status'], 'uisq_pat_mcponly');
+		expect([scope.code, scope.stderr]).toEqual([
+			3,
+			expect.stringContaining('lacks the export:read scope'),
+		]);
+	});
+});
+
+describe('init', () => {
+	it('refuses to overwrite, needs --yes outside a terminal, validates --format', async () => {
+		expect((await cli(['init'])).stderr).toContain('not a terminal');
+		expect((await cli(['init', '--yes', '--format', 'swift'])).code).toBe(2);
+		expect((await cli(['init', '--yes', '--format', 'css,ts', '--path', 'a.css'])).code).toBe(2);
+		const ok = await cli(['init', '--yes', '--format', 'scss', '--path', 'styles/_tokens.scss']);
+		expect(ok.code).toBe(0);
+		expect(JSON.parse(await read(join(dir, 'uisqueezy.config.json'))).outputs).toEqual([
+			{ format: 'scss', path: 'styles/_tokens.scss' },
+		]);
+		const again = await cli(['init', '--yes']);
+		expect([again.code, again.stderr]).toEqual([2, expect.stringContaining('already exists')]);
+		expect((await cli(['init', '--yes', '--force'])).code).toBe(0);
+	});
+
+	it('keeps an existing .gitignore and adds the cache directory once', async () => {
+		await write(join(dir, '.gitignore'), 'node_modules');
+		await cli(['init', '--yes', '--format', 'css']);
+		await cli(['init', '--yes', '--force', '--format', 'css']);
+		expect(await read(join(dir, '.gitignore'))).toBe('node_modules\n.uisqueezy/\n');
+	});
+
+	it('without a token outside a terminal → exit 3', async () => {
+		const result = await cli(['init', '--yes'], null);
+		expect(result.code).toBe(3);
+	});
+});

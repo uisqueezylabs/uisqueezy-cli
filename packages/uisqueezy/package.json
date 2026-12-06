@@ -1,0 +1,34 @@
+{
+  "name": "uisqueezy",
+  "version": "0.1.0",
+  "description": "UISqueezy CLI — `npx uisqueezy pull`. Same as @uisqueezy/cli.",
+  "license": "MIT",
+  "author": "Anystation Inc.",
+  "homepage": "https://github.com/uisqueezylabs/uisqueezy-cli#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/uisqueezylabs/uisqueezy-cli.git",
+    "directory": "packages/uisqueezy"
+  },
+  "bugs": "https://github.com/uisqueezylabs/uisqueezy-cli/issues",
+  "keywords": ["uisqueezy", "design-tokens", "cli"],
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "uisqueezy": "bin/uisqueezy.js"
+  },
+  "files": ["bin"],
+  "scripts": {
+    "build": "node -e \"\"",
+    "typecheck": "node -e \"\"",
+    "test": "node bin/uisqueezy.js --version"
+  },
+  "dependencies": {
+    "@uisqueezy/cli": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

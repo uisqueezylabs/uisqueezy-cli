@@ -1,0 +1,48 @@
+{
+  "name": "@uisqueezy/config",
+  "version": "1.0.0",
+  "description": "Schema, types and validation for uisqueezy.config.json (UISqueezy CLI and integrations).",
+  "license": "MIT",
+  "author": "Anystation Inc.",
+  "homepage": "https://github.com/uisqueezylabs/uisqueezy-cli/tree/main/packages/config#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/uisqueezylabs/uisqueezy-cli.git",
+    "directory": "packages/config"
+  },
+  "bugs": "https://github.com/uisqueezylabs/uisqueezy-cli/issues",
+  "keywords": ["uisqueezy", "design-tokens", "config", "json-schema"],
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./schema.json": "./schema.json",
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "schema.json"],
+  "sideEffects": false,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@sinclair/typebox": "0.34.41"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

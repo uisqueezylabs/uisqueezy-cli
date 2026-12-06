@@ -1,0 +1,224 @@
+import type { Format } from '@uisqueezy/config';
+import { CliError, ExitCode } from './errors.js';
+import { USER_AGENT } from './version.js';
+
+export interface TokenInfo {
+	token: {
+		id: string;
+		name: string;
+		prefix: string;
+		scopes: string[];
+		createdAt: string;
+		lastUsedAt: string | null;
+	};
+	project: { id: string; name: string; slug: string | null };
+}
+
+export interface ExportRequest {
+	projectId: string;
+	format: Format | 'dts';
+	modes?: string[];
+	resetDefaults?: boolean;
+}
+
+export type ExportResponse =
+	| { status: 200; body: Buffer; etag: string | null }
+	| { status: 304; etag: string | null };
+
+export interface ApiClientOptions {
+	apiUrl: string;
+	token: string;
+	fetch?: typeof fetch;
+	timeoutMs?: number;
+	/** Waits before the retries of network errors and 5xx responses. */
+	retryDelaysMs?: number[];
+	/** A 429 is retried once when Retry-After is at most this long. */
+	maxRetryAfterSeconds?: number;
+	sleep?: (ms: number) => Promise<void>;
+}
+
+const TOKEN_HINT =
+	'Create an access token under project settings → Access tokens (scope export:read) and set UISQUEEZY_TOKEN.';
+
+/** `https://api.uisqueezy.com`, `…/api` and `…/api/v1` all mean the same server. */
+export function normalizeApiUrl(url: string): string {
+	return url.replace(/\/+$/, '').replace(/\/api(\/v1)?$/, '');
+}
+
+export class ApiClient {
+	readonly baseUrl: string;
+	private readonly fetchImpl: typeof fetch;
+	private readonly timeoutMs: number;
+	private readonly retryDelaysMs: number[];
+	private readonly maxRetryAfterSeconds: number;
+	private readonly sleep: (ms: number) => Promise<void>;
+
+	constructor(private readonly options: ApiClientOptions) {
+		this.baseUrl = normalizeApiUrl(options.apiUrl);
+		this.fetchImpl = options.fetch ?? fetch;
+		this.timeoutMs = options.timeoutMs ?? 30_000;
+		this.retryDelaysMs = options.retryDelaysMs ?? [500, 1500];
+		this.maxRetryAfterSeconds = options.maxRetryAfterSeconds ?? 10;
+		this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+	}
+
+	exportUrl(request: ExportRequest): string {
+		const query = new URLSearchParams({ format: request.format });
+		if (request.modes?.length) query.set('modes', request.modes.join(','));
+		if (request.resetDefaults) query.set('resetDefaults', 'true');
+		return `${this.baseUrl}/api/v1/ui/variables/${encodeURIComponent(request.projectId)}/export?${query}`;
+	}
+
+	/** `GET /api/v1/access-token`: the token's project and scopes. */
+	async describeToken(): Promise<TokenInfo> {
+		const response = await this.send(`${this.baseUrl}/api/v1/access-token`, {});
+		if (!response.ok) throw await toError(response);
+		const body = (await response.json()) as { data?: TokenInfo } & Partial<TokenInfo>;
+		const info = body.data ?? (body as TokenInfo);
+		if (!info?.project?.id) {
+			throw new CliError(
+				`Unexpected response from ${this.baseUrl}; is apiUrl a UISqueezy API?`,
+				ExitCode.NETWORK,
+			);
+		}
+		return info;
+	}
+
+	/** Downloads an export; with `etag` the server answers 304 when the content is unchanged. */
+	async export(url: string, etag?: string): Promise<ExportResponse> {
+		const response = await this.send(url, etag ? { 'if-none-match': etag } : {});
+		const responseEtag = response.headers.get('etag');
+		if (response.status === 304) return { status: 304, etag: responseEtag ?? etag ?? null };
+		if (!response.ok) throw await toError(response);
+		return { status: 200, body: Buffer.from(await response.arrayBuffer()), etag: responseEtag };
+	}
+
+	private async send(url: string, headers: Record<string, string>): Promise<Response> {
+		const init = {
+			headers: {
+				authorization: `Bearer ${this.options.token}`,
+				'user-agent': USER_AGENT,
+				accept: '*/*',
+				...headers,
+			},
+		};
+		let retriedRateLimit = false;
+		for (let attempt = 0; ; attempt++) {
+			const canRetry = attempt < this.retryDelaysMs.length;
+			let response: Response;
+			try {
+				response = await this.fetchImpl(url, {
+					...init,
+					signal: AbortSignal.timeout(this.timeoutMs),
+				});
+			} catch (error) {
+				if (canRetry) {
+					await this.sleep(this.retryDelaysMs[attempt]!);
+					continue;
+				}
+				throw networkError(url, error);
+			}
+			if (response.status >= 500 && canRetry) {
+				await response.body?.cancel();
+				await this.sleep(this.retryDelaysMs[attempt]!);
+				continue;
+			}
+			if (response.status === 429 && !retriedRateLimit) {
+				const wait = Number(response.headers.get('retry-after'));
+				if (Number.isFinite(wait) && wait >= 0 && wait <= this.maxRetryAfterSeconds) {
+					retriedRateLimit = true;
+					await response.body?.cancel();
+					await this.sleep(wait * 1000);
+					attempt--;
+					continue;
+				}
+			}
+			return response;
+		}
+	}
+}
+
+function networkError(url: string, error: unknown): CliError {
+	const { host } = new URL(url);
+	const cause = error as {
+		name?: string;
+		message?: string;
+		cause?: { code?: string; message?: string };
+	};
+	const reason =
+		cause?.name === 'TimeoutError'
+			? 'the request timed out'
+			: (cause?.cause?.code ?? cause?.cause?.message ?? cause?.message ?? String(error));
+	return new CliError(
+		`Could not reach ${host}: ${reason}`,
+		ExitCode.NETWORK,
+		'Check your network connection and apiUrl (--api-url, UISQUEEZY_API_URL).',
+		'NETWORK',
+	);
+}
+
+/** Maps an error response (`{ data: { code, message } }` envelope) to a CLI error and exit code. */
+async function toError(response: Response): Promise<CliError> {
+	let code: string | undefined;
+	let message: string | undefined;
+	try {
+		const body = (await response.json()) as {
+			data?: { code?: string; message?: string };
+			message?: string;
+		};
+		code = body?.data?.code;
+		message = body?.data?.message ?? body?.message;
+	} catch {
+		// not JSON
+	}
+	const status = response.status;
+	const text = message ?? `HTTP ${status}`;
+
+	if (status === 401) {
+		return new CliError(
+			`The access token was rejected: ${message ?? 'invalid or revoked token'}.`,
+			ExitCode.AUTH,
+			TOKEN_HINT,
+			code ?? 'UNAUTHORIZED',
+		);
+	}
+	if (status === 403) {
+		const hint =
+			code === 'INSUFFICIENT_SCOPE'
+				? 'Give the token the export:read scope (project settings → Access tokens) or create a new one.'
+				: code === 'TOKEN_PROJECT_MISMATCH'
+					? 'The token belongs to another project. Check projectId in uisqueezy.config.json (`uisqueezy status` shows the token’s project).'
+					: TOKEN_HINT;
+		return new CliError(text, ExitCode.AUTH, hint, code ?? 'FORBIDDEN');
+	}
+	if (status === 400 || status === 422) {
+		const hint =
+			code === 'UNKNOWN_MODE' || code === 'MODES_NOT_SUPPORTED'
+				? 'Fix "modes" in uisqueezy.config.json.'
+				: undefined;
+		return new CliError(text, ExitCode.CONFIG, hint, code ?? 'BAD_REQUEST');
+	}
+	if (status === 404) {
+		return new CliError(
+			`Not found (${new URL(response.url || 'http://x').pathname}): ${text}`,
+			ExitCode.CONFIG,
+			'Check projectId and apiUrl.',
+			code ?? 'NOT_FOUND',
+		);
+	}
+	if (status === 429) {
+		const retry = response.headers.get('retry-after');
+		return new CliError(
+			text,
+			ExitCode.NETWORK,
+			retry ? `Try again in ${retry} seconds.` : 'Try again later.',
+			code ?? 'RATE_LIMITED',
+		);
+	}
+	return new CliError(
+		status >= 500 ? `UISqueezy server error (HTTP ${status}): ${text}` : text,
+		ExitCode.NETWORK,
+		status >= 500 ? 'Try again later.' : undefined,
+		code ?? `HTTP_${status}`,
+	);
+}

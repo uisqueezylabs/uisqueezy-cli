@@ -1,0 +1,153 @@
+import { parseArgs } from 'node:util';
+import { init } from './commands/init.js';
+import { pull } from './commands/pull.js';
+import { status } from './commands/status.js';
+import { DEFAULT_TOKEN_ENV, type GlobalOptions, type Io } from './context.js';
+import { CliError, ExitCode, type ExitCodeValue, configError } from './errors.js';
+import { VERSION } from './version.js';
+
+const HELP = `uisqueezy ${VERSION} — pull UISqueezy design tokens into your repo
+
+Usage
+  uisqueezy init                 create uisqueezy.config.json (asks for format and paths)
+  uisqueezy pull                 download every output in the config
+  uisqueezy pull --check         exit 1 if a file differs from UISqueezy (writes nothing)
+  uisqueezy status               token, project and the state of each file
+
+Options
+  -c, --config <path>    config file (default: nearest uisqueezy.config.json)
+      --api-url <url>    API base URL (default: config apiUrl, UISQUEEZY_API_URL, https://api.uisqueezy.com)
+      --token-env <name> environment variable holding the token (default: UISQUEEZY_TOKEN)
+  -q, --quiet            print errors only
+      --json             machine-readable output on stdout
+  -h, --help             show this help
+  -v, --version          show the version
+
+init options
+  -y, --yes              no prompts: suggested formats and default paths
+      --format <list>    css, scss, tailwind, ts, js, dtcg, resolver (comma-separated)
+      --path <file>      output path (single format only)
+      --force            replace an existing config
+
+Environment
+  UISQUEEZY_TOKEN        access token (uisq_pat_…, scope export:read); never put it in the config
+
+Exit codes
+  0 ok · 1 --check found differences · 2 config or usage error · 3 token/permission · 4 network/server
+`;
+
+const OPTIONS = {
+	config: { type: 'string', short: 'c' },
+	'api-url': { type: 'string' },
+	'token-env': { type: 'string' },
+	quiet: { type: 'boolean', short: 'q' },
+	json: { type: 'boolean' },
+	help: { type: 'boolean', short: 'h' },
+	version: { type: 'boolean', short: 'v' },
+	check: { type: 'boolean' },
+	yes: { type: 'boolean', short: 'y' },
+	format: { type: 'string' },
+	path: { type: 'string' },
+	force: { type: 'boolean' },
+} as const;
+
+const COMMAND_FLAGS: Record<string, string[]> = {
+	init: ['yes', 'format', 'path', 'force'],
+	pull: ['check'],
+	status: [],
+};
+
+/** Runs one CLI invocation and returns the exit code; never throws. */
+export async function run(argv: string[], io: Io): Promise<ExitCodeValue> {
+	let json = argv.includes('--json');
+	try {
+		const { values, positionals } = parseUsage(argv);
+		json = Boolean(values.json);
+		if (values.version) {
+			io.stdout.write(`${VERSION}\n`);
+			return ExitCode.OK;
+		}
+		const [command, ...rest] = positionals;
+		if (values.help || !command) {
+			io.stdout.write(HELP);
+			return command || values.help ? ExitCode.OK : ExitCode.CONFIG;
+		}
+		if (!(command in COMMAND_FLAGS)) {
+			throw configError(`Unknown command "${command}".`, 'Run `uisqueezy --help`.', 'USAGE');
+		}
+		if (rest.length > 0) throw configError(`Unexpected argument "${rest[0]}".`, undefined, 'USAGE');
+		const allowed = new Set(COMMAND_FLAGS[command]);
+		const misplaced = Object.keys(COMMAND_FLAGS)
+			.flatMap((c) => COMMAND_FLAGS[c]!)
+			.filter((flag) => !allowed.has(flag) && values[flag as keyof typeof values] !== undefined);
+		if (misplaced.length > 0) {
+			throw configError(
+				`--${misplaced[0]} is not an option of \`${command}\`.`,
+				undefined,
+				'USAGE',
+			);
+		}
+
+		const options: GlobalOptions = {
+			config: values.config,
+			apiUrl: values['api-url'],
+			quiet: Boolean(values.quiet),
+			json,
+			tokenEnv: values['token-env'] ?? DEFAULT_TOKEN_ENV,
+		};
+		if (options.apiUrl !== undefined && !/^https?:\/\/\S+$/.test(options.apiUrl)) {
+			throw configError(
+				`--api-url must be an http(s) URL, got "${options.apiUrl}".`,
+				undefined,
+				'USAGE',
+			);
+		}
+
+		switch (command) {
+			case 'init':
+				return await init(options, io, {
+					yes: Boolean(values.yes),
+					force: Boolean(values.force),
+					format: values.format,
+					path: values.path,
+				});
+			case 'pull':
+				return await pull(options, io, { check: Boolean(values.check) });
+			default:
+				return await status(options, io);
+		}
+	} catch (error) {
+		return reportError(error, io, json);
+	}
+}
+
+function parseUsage(argv: string[]) {
+	try {
+		return parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, strict: true });
+	} catch (error) {
+		throw configError((error as Error).message, 'Run `uisqueezy --help`.', 'USAGE');
+	}
+}
+
+function reportError(error: unknown, io: Io, json: boolean): ExitCodeValue {
+	const known = error instanceof CliError;
+	const exitCode = known ? error.exitCode : ExitCode.NETWORK;
+	const message = known
+		? error.message
+		: `Unexpected error: ${(error as Error)?.stack ?? String(error)}`;
+	if (json) {
+		const body = {
+			error: {
+				code: known ? (error.code ?? null) : 'INTERNAL',
+				message,
+				hint: known ? (error.hint ?? null) : null,
+				exitCode,
+			},
+		};
+		io.stdout.write(`${JSON.stringify(body, null, 2)}\n`);
+	} else {
+		io.stderr.write(`error: ${message}\n`);
+		if (known && error.hint) io.stderr.write(`hint: ${error.hint}\n`);
+	}
+	return exitCode;
+}
