@@ -17,7 +17,7 @@
     "release": "pnpm build && changeset publish"
   },
   "devDependencies": {
-    "@biomejs/biome": "1.9.4",
+    "@biomejs/biome": "2.6.10",
     "@changesets/cli": "2.29.7",
     "@types/node": "20.19.43",
     "esbuild": "0.28.2",
