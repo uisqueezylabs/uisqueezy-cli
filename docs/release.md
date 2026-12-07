@@ -78,4 +78,4 @@ The first release needs no changeset. The versions in `package.json` (config `1.
 
 ## `@uisqueezy/config` versioning
 
-Breaking schema changes ship only in a new major. Consumers pin the major. The backend supports two majors during a transition. See [packages/config/README.md](../packages/config/README.md#versioning-policy).
+Breaking schema changes ship only in a new major. Consumers pin the major. UISqueezy supports two majors during a transition. See [packages/config/README.md](../packages/config/README.md#versioning-policy).

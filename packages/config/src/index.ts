@@ -1,7 +1,7 @@
 /**
  * `uisqueezy.config.json`: the single source of the schema, the TypeScript type and validation.
- * Used by the UISqueezy CLI, the UISqueezy backend and the GitHub App. Breaking changes only in a
- * new major version — see README.
+ * Used by the UISqueezy CLI and other UISqueezy integrations. Breaking changes only in a new major
+ * version — see README.
  */
 import { type Static, Type } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';

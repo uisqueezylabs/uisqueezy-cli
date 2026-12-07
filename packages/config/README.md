@@ -1,7 +1,7 @@
 # @uisqueezy/config
 
 Schema, TypeScript type and validation for `uisqueezy.config.json`, the configuration file of the [UISqueezy CLI](../cli).
-It is the single source of truth for the format. The CLI, the UISqueezy backend and the GitHub App all use this package.
+It is the single source of truth for the format. The CLI and other UISqueezy integrations all use this package.
 
 ```jsonc
 {
@@ -55,7 +55,7 @@ The config file outlives CLI versions: it is committed to user repositories and 
 1. **A breaking schema change only ships in a new major version.**
    Breaking means a config valid today fails or behaves differently. Examples: removing or renaming a field, making a field required, narrowing allowed values, changing a default.
    Adding an optional field, a new `format` or a new option is a **minor** release.
-2. **Consumers pin the major.** The UISqueezy backend and the GitHub App depend on `"@uisqueezy/config": "^1"` and do not upgrade the major implicitly.
-3. **Two majors side by side during a transition.** When major `N+1` ships, the backend accepts both `N` and `N+1` until the transition ends. It installs both versions under aliases, e.g. `"@uisqueezy/config-v1": "npm:@uisqueezy/config@^1"`, and picks the validator from the file's `$schema` (`…/@uisqueezy/config@N/schema.json`). A file without `$schema` is treated as the oldest supported major.
+2. **Consumers pin the major.** Depend on `"@uisqueezy/config": "^1"`, so that a new major is never picked up implicitly.
+3. **Two majors side by side during a transition.** When major `N+1` ships, UISqueezy accepts both `N` and `N+1` until the transition ends. A consumer that must read both can install them under aliases, e.g. `"@uisqueezy/config-v1": "npm:@uisqueezy/config@^1"`, and pick the validator from the file's `$schema` (`…/@uisqueezy/config@N/schema.json`). A file without `$schema` is treated as the oldest supported major.
 4. **The end of a transition is announced** in the changelog and the CLI prints a warning for the old major before support is removed.
 5. The `$schema` URL contains the major (`@1`), so editors validate against the major the file was written for.

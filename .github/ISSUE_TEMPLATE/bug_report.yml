@@ -1,0 +1,53 @@
+name: Bug report
+description: Something in the CLI or the config package does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Security issues go through SECURITY.md, not here.
+        Do not paste access tokens (uisq_pat_…) or private token data.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you ran, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The command you ran and your uisqueezy.config.json (projectId may be redacted).
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The output of the command, ideally with --json, and the exit code.
+      render: shell
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      options:
+        - uisqueezy / @uisqueezy/cli
+        - "@uisqueezy/config"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `npx uisqueezy --version`, or the @uisqueezy/config version.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Node.js version, OS and CI
+      placeholder: Node 22.11 on Windows 11, GitHub Actions windows-latest
+    validations:
+      required: true
