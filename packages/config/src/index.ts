@@ -19,11 +19,32 @@ export const SCHEMA_URL = `https://unpkg.com/@uisqueezy/config@${CONFIG_MAJOR}/s
 export const DEFAULT_API_URL = 'https://api.uisqueezy.com';
 
 /** Export formats (`GET /api/v1/ui/variables/:projectId/export?format=…`). */
-export const FORMATS = ['css', 'scss', 'dtcg', 'resolver', 'tailwind', 'ts', 'js'] as const;
+export const FORMATS = [
+	'css',
+	'scss',
+	'dtcg',
+	'resolver',
+	'tailwind',
+	'ts',
+	'js',
+	'swift',
+	'kotlin',
+] as const;
 export type Format = (typeof FORMATS)[number];
 
 /** Formats that accept a `modes` selection (DTCG has the default mode only, resolver all modes). */
-export const MODE_FORMATS: readonly Format[] = ['css', 'scss', 'tailwind', 'ts', 'js'];
+export const MODE_FORMATS: readonly Format[] = [
+	'css',
+	'scss',
+	'tailwind',
+	'ts',
+	'js',
+	'swift',
+	'kotlin',
+];
+
+/** A lowercase Kotlin package, e.g. `com.acme.tokens`. */
+export const KOTLIN_PACKAGE_PATTERN = '^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$';
 
 const UUID = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
 
@@ -38,6 +59,14 @@ const OutputOptionsSchema = Type.Object(
 		types: Type.Optional(
 			Type.Boolean({
 				description: 'js only: also write the type declarations next to the file (`.d.ts`).',
+			}),
+		),
+		packageName: Type.Optional(
+			Type.String({
+				pattern: KOTLIN_PACKAGE_PATTERN,
+				maxLength: 200,
+				description:
+					'kotlin only: package of the generated file, e.g. "com.acme.tokens". Default: design.tokens.',
 			}),
 		),
 	},
@@ -72,7 +101,7 @@ export const OutputSchema = Type.Object(
 					minItems: 1,
 					uniqueItems: true,
 					description:
-						'Only these modes (the default mode is always included). Omit for all modes. css, scss, tailwind, ts and js only.',
+						'Only these modes (the default mode is always included). Omit for all modes. css, scss, tailwind, ts, js, swift and kotlin only.',
 				},
 			),
 		),
@@ -170,6 +199,9 @@ export function validateConfig(input: unknown): ValidationResult {
 		if (output.options?.types !== undefined && output.format !== 'js') {
 			error('options.types', '"types" applies to the js format only.');
 		}
+		if (output.options?.packageName !== undefined && output.format !== 'kotlin') {
+			error('options.packageName', '"packageName" applies to the kotlin format only.');
+		}
 
 		const files = output.path ? [output.path] : [];
 		if (output.path && output.format === 'js' && output.options?.types) {
@@ -240,6 +272,8 @@ function describe(path: string, message: string, value: unknown): string {
 		return 'outputs must list at least one file, e.g. { "format": "css", "path": "src/tokens.css" }.';
 	}
 	if (field === 'apiUrl') return 'apiUrl must start with https:// (or http:// for local servers).';
+	if (field === 'packageName')
+		return 'packageName must be a lowercase Kotlin package such as "com.acme.tokens".';
 	if (/^Unexpected property/i.test(message)) return `Unknown field "${field}".`;
 	return message;
 }

@@ -246,11 +246,11 @@ describe('auth and config errors', () => {
 		expect(token.stderr).toContain('token: Do not put access tokens in the config file');
 		expect(token.stderr).toContain('revoke the token');
 
-		await writeConfig({ projectId: PROJECT_ID, outputs: [{ format: 'swift', path: 'x' }] });
+		await writeConfig({ projectId: PROJECT_ID, outputs: [{ format: 'xml', path: 'x' }] });
 		const invalid = await cli(['pull']);
 		expect([invalid.code, invalid.stderr]).toEqual([
 			2,
-			expect.stringContaining('outputs[0].format: Unknown format "swift"'),
+			expect.stringContaining('outputs[0].format: Unknown format "xml"'),
 		]);
 
 		await writeFile(join(dir, 'uisqueezy.config.json'), '{ "projectId": ');
@@ -298,10 +298,49 @@ describe('status', () => {
 	});
 });
 
+describe('native formats', () => {
+	it('pulls swift and kotlin files, with the kotlin package from the config', async () => {
+		await writeConfig({
+			projectId: PROJECT_ID,
+			outputs: [
+				{ format: 'swift', path: 'Sources/DesignTokens/AcmeTokens.swift', modes: ['theme/dark'] },
+				{
+					format: 'kotlin',
+					path: 'app/src/main/java/com/acme/tokens/AcmeTokens.kt',
+					options: { packageName: 'com.acme.tokens' },
+				},
+			],
+		});
+		const result = await cli(['pull']);
+		expect(result.code).toBe(0);
+		expect(await read(join(dir, 'Sources/DesignTokens/AcmeTokens.swift'))).toContain(
+			'modes=theme/dark',
+		);
+		expect(await read(join(dir, 'app/src/main/java/com/acme/tokens/AcmeTokens.kt'))).toContain(
+			'package com.acme.tokens',
+		);
+		const urls = api.exportRequests().map((r) => r.url);
+		expect(
+			urls.some((u) => u.includes('format=kotlin') && u.includes('packageName=com.acme.tokens')),
+		).toBe(true);
+		expect((await cli(['pull', '--check'])).code).toBe(0);
+	});
+
+	it('init suggests swift for an iOS project and kotlin for an Android project', async () => {
+		await write(join(dir, 'Package.swift'), '// swift-tools-version:5.9');
+		await write(join(dir, 'settings.gradle.kts'), 'rootProject.name = "app"');
+		expect((await cli(['init', '--yes'])).code).toBe(0);
+		expect(JSON.parse(await read(join(dir, 'uisqueezy.config.json'))).outputs).toEqual([
+			{ format: 'swift', path: 'Sources/DesignTokens/AcmeTokens.swift' },
+			{ format: 'kotlin', path: 'app/src/main/java/design/tokens/AcmeTokens.kt' },
+		]);
+	});
+});
+
 describe('init', () => {
 	it('refuses to overwrite, needs --yes outside a terminal, validates --format', async () => {
 		expect((await cli(['init'])).stderr).toContain('not a terminal');
-		expect((await cli(['init', '--yes', '--format', 'swift'])).code).toBe(2);
+		expect((await cli(['init', '--yes', '--format', 'xml'])).code).toBe(2);
 		expect((await cli(['init', '--yes', '--format', 'css,ts', '--path', 'a.css'])).code).toBe(2);
 		const ok = await cli(['init', '--yes', '--format', 'scss', '--path', 'styles/_tokens.scss']);
 		expect(ok.code).toBe(0);
