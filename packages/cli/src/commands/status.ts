@@ -6,7 +6,7 @@
  */
 import { ApiClient, type TokenInfo } from '../api.js';
 import { loadCache } from '../cache.js';
-import { type LoadedConfig, findConfig, loadConfig, targetsOf } from '../config.js';
+import { findConfig, type LoadedConfig, loadConfig, targetsOf } from '../config.js';
 import { type GlobalOptions, type Io, Reporter, requireToken, resolveApiUrl } from '../context.js';
 import { CliError, ExitCode, type ExitCodeValue } from '../errors.js';
 import { contentHash, readIfExists } from '../files.js';

@@ -8,7 +8,7 @@
 // `pnpm pack` turns `workspace:*` into real versions; `npm publish` (11.5.1+) does trusted
 // publishing (OIDC) and attaches provenance. Run only from .github/workflows/release.yml.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 

@@ -18,14 +18,14 @@ import {
 import { ApiClient, normalizeApiUrl } from '../api.js';
 import { CACHE_DIR } from '../cache.js';
 import {
+	checkTokenShape,
 	type GlobalOptions,
 	type Io,
 	Reporter,
-	checkTokenShape,
 	resolveApiUrl,
 	tokenFromEnv,
 } from '../context.js';
-import { CliError, ExitCode, type ExitCodeValue, configError } from '../errors.js';
+import { CliError, configError, ExitCode, type ExitCodeValue } from '../errors.js';
 import { atomicWrite, readIfExists } from '../files.js';
 import { Prompter } from '../prompt.js';
 

@@ -9,8 +9,8 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import {
 	CONFIG_FILE_NAME,
 	type Format,
-	type UisqueezyConfig,
 	typesPathFor,
+	type UisqueezyConfig,
 	validateConfig,
 } from '@uisqueezy/config';
 import type { ExportRequest } from './api.js';

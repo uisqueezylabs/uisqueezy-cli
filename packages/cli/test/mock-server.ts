@@ -5,7 +5,7 @@
  * -----------------------------------------------------------------
  */
 import { createHash } from 'node:crypto';
-import { type IncomingMessage, type Server, createServer } from 'node:http';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 export const PROJECT_ID = '47b1dffa-0341-4ad4-9721-03e21852d264';

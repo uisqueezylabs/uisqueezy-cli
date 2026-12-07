@@ -11,7 +11,11 @@
     "directory": "packages/uisqueezy"
   },
   "bugs": "https://github.com/uisqueezylabs/uisqueezy-cli/issues",
-  "keywords": ["uisqueezy", "design-tokens", "cli"],
+  "keywords": [
+    "uisqueezy",
+    "design-tokens",
+    "cli"
+  ],
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -19,7 +23,9 @@
   "bin": {
     "uisqueezy": "bin/uisqueezy.js"
   },
-  "files": ["bin"],
+  "files": [
+    "bin"
+  ],
   "scripts": {
     "build": "node -e \"\"",
     "typecheck": "node -e \"\"",

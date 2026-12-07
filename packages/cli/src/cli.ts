@@ -9,7 +9,7 @@ import { init } from './commands/init.js';
 import { pull } from './commands/pull.js';
 import { status } from './commands/status.js';
 import { DEFAULT_TOKEN_ENV, type GlobalOptions, type Io } from './context.js';
-import { CliError, ExitCode, type ExitCodeValue, configError } from './errors.js';
+import { CliError, configError, ExitCode, type ExitCodeValue } from './errors.js';
 import { VERSION } from './version.js';
 
 const HELP = `uisqueezy ${VERSION} — pull UISqueezy design tokens into your repo
