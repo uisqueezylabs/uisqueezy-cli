@@ -1,6 +1,6 @@
 {
   "name": "@uisqueezy/cli",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Pull UISqueezy design tokens into your repo as CSS, SCSS, Tailwind v4, TypeScript, JavaScript or DTCG — locally and in CI.",
   "license": "MIT",
   "author": "UISqueezy Inc.",
