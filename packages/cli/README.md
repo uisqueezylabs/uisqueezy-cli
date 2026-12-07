@@ -3,8 +3,9 @@
 Pull your [UISqueezy](https://www.uisqueezy.com) design tokens into your repository as CSS, SCSS, Tailwind CSS v4, TypeScript, JavaScript, DTCG JSON, Swift (iOS) or Kotlin (Android). It works locally and in CI.
 
 ```bash
-npx uisqueezy init     # once: creates uisqueezy.config.json
-npx uisqueezy pull     # download the files
+npx uisqueezy init          # once: creates uisqueezy.config.json
+npx uisqueezy pull          # download the files
+npx uisqueezy add kotlin    # later: add another format
 ```
 
 - Requires **Node.js 20+** on Linux, macOS or Windows.
@@ -38,7 +39,9 @@ A config file that contains a `token`, `apiKey` or similar field is rejected.
 
 | Command | |
 |---|---|
-| `uisqueezy init` | Asks for the token (hidden) if `UISQUEEZY_TOKEN` is not set and finds the project from it. Suggests formats from your project (`Package.swift` or an Xcode project → swift, a Gradle project → kotlin, `tailwindcss` → tailwind, `typescript` → ts), writes `uisqueezy.config.json` and adds `.uisqueezy/` to `.gitignore`. Without prompts: `--yes [--format tailwind,ts] [--path file]`. `--force` replaces an existing config. |
+| `uisqueezy init` | Asks for the token (hidden) if `UISQUEEZY_TOKEN` is not set and finds the project from it. Suggests formats from your project (`Package.swift` or an Xcode project → swift, a Gradle project → kotlin, `tailwindcss` → tailwind, `typescript` → ts), writes `uisqueezy.config.json` and adds `.uisqueezy/` to `.gitignore`. Without prompts: `--yes [--format tailwind,ts] [--path file]`. If a config already exists, it offers to add formats to it; `--force` replaces it. |
+| `uisqueezy add [format…]` | Adds formats to the config, e.g. `uisqueezy add kotlin swift`. Without a format it lists the formats not in the config and asks. Paths follow the names your config already uses; `--path file` sets one (single format). `--pull` downloads right away. |
+| `uisqueezy remove <format or path>` | Removes an output from the config. The file already written is kept. |
 | `uisqueezy pull` | Downloads every output. Unchanged files are not rewritten. |
 | `uisqueezy pull --check` | Writes nothing. Exits **1** if a file is missing or differs from UISqueezy. Use it in CI to keep committed files in sync. |
 | `uisqueezy status` | Shows the API, the token (prefix, name, scopes), the project, and per file whether it is up to date, edited locally, missing or never pulled. |

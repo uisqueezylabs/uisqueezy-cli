@@ -4,13 +4,11 @@
  * Licensed under the MIT License. See LICENSE in the project root.
  * -----------------------------------------------------------------
  */
-import { readdir } from 'node:fs/promises';
-import { join, relative, resolve, sep } from 'node:path';
+import { join } from 'node:path';
 import {
 	CONFIG_FILE_NAME,
 	DEFAULT_API_URL,
 	FORMATS,
-	type Format,
 	type Output,
 	SCHEMA_URL,
 	type UisqueezyConfig,
@@ -28,7 +26,9 @@ import {
 } from '../context.js';
 import { CliError, configError, ExitCode, type ExitCodeValue } from '../errors.js';
 import { atomicWrite, readIfExists } from '../files.js';
+import { DEFAULT_PATHS, newOutput, parseFormats, suggestFormats, toPosix } from '../formats.js';
 import { Prompter } from '../prompt.js';
+import { add } from './add.js';
 
 export interface InitOptions {
 	yes: boolean;
@@ -37,25 +37,6 @@ export interface InitOptions {
 	format?: string;
 	/** Output path; only with a single format. */
 	path?: string;
-}
-
-const DEFAULT_PATHS: Record<Format, (name: string) => string> = {
-	css: (name) => `src/styles/${name}.css`,
-	scss: (name) => `src/styles/_${name}.scss`,
-	tailwind: (name) => `src/styles/${name}.tailwind.css`,
-	ts: (name) => `src/tokens/${name}.tokens.ts`,
-	js: (name) => `src/tokens/${name}.tokens.js`,
-	dtcg: (name) => `tokens/${name}.tokens.json`,
-	resolver: (name) => `tokens/${name}.resolver.json`,
-	swift: (name) => `Sources/DesignTokens/${pascal(name)}Tokens.swift`,
-	kotlin: (name) => `app/src/main/java/design/tokens/${pascal(name)}Tokens.kt`,
-};
-
-/** `acme-web` → `AcmeWeb` (Swift and Kotlin file names follow the type inside). */
-function pascal(name: string): string {
-	const words = name.split(/[^A-Za-z0-9]+/).filter(Boolean);
-	const result = words.map((w) => w[0]!.toUpperCase() + w.slice(1).toLowerCase()).join('');
-	return !result || /^\d/.test(result) ? `Design${result}` : result;
 }
 
 /**
@@ -79,9 +60,28 @@ export async function init(
 
 	const configFile = join(io.cwd, CONFIG_FILE_NAME);
 	if (!flags.force && (await readIfExists(configFile))) {
+		// In a terminal, offer to add formats to the existing config instead of failing.
+		if (interactive && !flags.format && !flags.path) {
+			const prompt = new Prompter(io);
+			try {
+				report.info(`${CONFIG_FILE_NAME} already exists in ${io.cwd}.`);
+				if (await prompt.confirm('Add formats to it?', true)) {
+					return await add(
+						{ ...options, config: configFile },
+						io,
+						{ yes: false, formats: [], pull: false },
+						{ prompt },
+					);
+				}
+				report.info('Nothing changed. To start over, run `uisqueezy init --force`.');
+				return ExitCode.OK;
+			} finally {
+				prompt.close();
+			}
+		}
 		throw configError(
 			`${CONFIG_FILE_NAME} already exists in ${io.cwd}.`,
-			'Edit it, or pass --force to replace it.',
+			'Add a format with `uisqueezy add <format>`, or pass --force to replace it.',
 			'CONFIG_EXISTS',
 		);
 	}
@@ -132,9 +132,7 @@ export async function init(
 		for (const format of formats) {
 			let path = flags.path ?? DEFAULT_PATHS[format](name);
 			if (prompt && !flags.path) path = await prompt.ask(`Path for ${format}`, path);
-			const output: Output = { format, path: toPosix(path, io.cwd) };
-			if (format === 'js') output.options = { types: true };
-			outputs.push(output);
+			outputs.push(newOutput(format, toPosix(path, io.cwd)));
 		}
 
 		const config: UisqueezyConfig = {
@@ -180,73 +178,4 @@ export async function init(
 	} finally {
 		prompt?.close();
 	}
-}
-
-function parseFormats(value: string | undefined): Format[] | undefined {
-	if (value === undefined) return undefined;
-	const list = [
-		...new Set(
-			value
-				.split(',')
-				.map((v) => v.trim().toLowerCase())
-				.filter(Boolean),
-		),
-	];
-	const unknown = list.filter((v) => !(FORMATS as readonly string[]).includes(v));
-	if (unknown.length > 0) {
-		throw configError(`Unknown format(s): ${unknown.join(', ')}. Use: ${FORMATS.join(', ')}.`);
-	}
-	if (list.length === 0) throw configError('No format given.');
-	return list as Format[];
-}
-
-/**
- * Swift for an iOS project (Package.swift or an Xcode project), Kotlin for an Android or Gradle
- * project; otherwise Tailwind if the project uses tailwindcss, TypeScript if it uses typescript,
- * CSS when nothing else matches.
- */
-async function suggestFormats(cwd: string): Promise<Format[]> {
-	const native = await suggestNativeFormats(cwd);
-	if (native.length > 0) return native;
-	let deps: Record<string, unknown> = {};
-	try {
-		const pkg = JSON.parse(
-			(await readIfExists(join(cwd, 'package.json')))?.toString('utf8') ?? '{}',
-		);
-		deps = { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies };
-	} catch {
-		// no or invalid package.json
-	}
-	const formats: Format[] = [];
-	if ('tailwindcss' in deps) formats.push('tailwind');
-	if ('typescript' in deps) formats.push('ts');
-	return formats.length > 0 ? formats : ['css'];
-}
-
-async function suggestNativeFormats(cwd: string): Promise<Format[]> {
-	let entries: string[] = [];
-	try {
-		entries = await readdir(cwd);
-	} catch {
-		return [];
-	}
-	const formats: Format[] = [];
-	if (
-		entries.includes('Package.swift') ||
-		entries.some((e) => /\.xcodeproj$|\.xcworkspace$/.test(e))
-	) {
-		formats.push('swift');
-	}
-	if (
-		entries.some((e) => /^(settings|build)\.gradle(\.kts)?$/.test(e)) ||
-		entries.includes('AndroidManifest.xml')
-	) {
-		formats.push('kotlin');
-	}
-	return formats;
-}
-
-/** Paths in the config are relative to it and use `/` on every OS. */
-function toPosix(path: string, cwd: string): string {
-	return relative(cwd, resolve(cwd, path)).split(sep).join('/');
 }

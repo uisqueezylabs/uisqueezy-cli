@@ -5,6 +5,8 @@
  * -----------------------------------------------------------------
  */
 import { parseArgs } from 'node:util';
+import { FORMATS } from '@uisqueezy/config';
+import { add, remove } from './commands/add.js';
 import { init } from './commands/init.js';
 import { pull } from './commands/pull.js';
 import { status } from './commands/status.js';
@@ -16,6 +18,8 @@ const HELP = `uisqueezy ${VERSION} — pull UISqueezy design tokens into your re
 
 Usage
   uisqueezy init                 create uisqueezy.config.json (asks for format and paths)
+  uisqueezy add [format…]        add formats to the config (asks which, if none given)
+  uisqueezy remove <format|path> remove an output from the config (the file is kept)
   uisqueezy pull                 download every output in the config
   uisqueezy pull --check         exit 1 if a file differs from UISqueezy (writes nothing)
   uisqueezy status               token, project and the state of each file
@@ -31,9 +35,17 @@ Options
 
 init options
   -y, --yes              no prompts: suggested formats and default paths
-      --format <list>    css, scss, tailwind, ts, js, dtcg, resolver (comma-separated)
+      --format <list>    comma-separated formats (see Formats)
       --path <file>      output path (single format only)
       --force            replace an existing config
+
+add options
+  -y, --yes              no prompts: default paths
+      --path <file>      output path (single format only)
+      --pull             pull the files right after adding
+
+Formats
+  ${FORMATS.join(', ')}
 
 Environment
   UISQUEEZY_TOKEN        access token (uisq_pat_…, scope export:read); never put it in the config
@@ -55,13 +67,19 @@ const OPTIONS = {
 	format: { type: 'string' },
 	path: { type: 'string' },
 	force: { type: 'boolean' },
+	pull: { type: 'boolean' },
 } as const;
 
 const COMMAND_FLAGS: Record<string, string[]> = {
 	init: ['yes', 'format', 'path', 'force'],
+	add: ['yes', 'path', 'pull'],
+	remove: [],
 	pull: ['check'],
 	status: [],
 };
+
+/** Commands that take positional arguments (formats or paths). */
+const WITH_ARGUMENTS = new Set(['add', 'remove']);
 
 /** Runs one CLI invocation and returns the exit code; never throws. */
 export async function run(argv: string[], io: Io): Promise<ExitCodeValue> {
@@ -81,7 +99,8 @@ export async function run(argv: string[], io: Io): Promise<ExitCodeValue> {
 		if (!(command in COMMAND_FLAGS)) {
 			throw configError(`Unknown command "${command}".`, 'Run `uisqueezy --help`.', 'USAGE');
 		}
-		if (rest.length > 0) throw configError(`Unexpected argument "${rest[0]}".`, undefined, 'USAGE');
+		if (rest.length > 0 && !WITH_ARGUMENTS.has(command))
+			throw configError(`Unexpected argument "${rest[0]}".`, undefined, 'USAGE');
 		const allowed = new Set(COMMAND_FLAGS[command]);
 		const misplaced = Object.keys(COMMAND_FLAGS)
 			.flatMap((c) => COMMAND_FLAGS[c]!)
@@ -117,6 +136,15 @@ export async function run(argv: string[], io: Io): Promise<ExitCodeValue> {
 					format: values.format,
 					path: values.path,
 				});
+			case 'add':
+				return await add(options, io, {
+					yes: Boolean(values.yes),
+					formats: rest,
+					path: values.path,
+					pull: Boolean(values.pull),
+				});
+			case 'remove':
+				return await remove(options, io, { targets: rest });
 			case 'pull':
 				return await pull(options, io, { check: Boolean(values.check) });
 			default:
