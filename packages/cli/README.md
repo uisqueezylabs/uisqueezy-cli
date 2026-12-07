@@ -192,4 +192,4 @@ Every file in `outputs` is one request, and a `js` output with `types` is two. U
 
 ## License
 
-MIT © Anystation Inc.
+MIT © UISqueezy Inc.

@@ -1,3 +1,9 @@
+/*
+ * -----------------------------------------------------------------
+ * Copyright © 2026 UISqueezy Inc.
+ * Licensed under the MIT License. See LICENSE in the project root.
+ * -----------------------------------------------------------------
+ */
 import { createHash } from 'node:crypto';
 import { type IncomingMessage, type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';

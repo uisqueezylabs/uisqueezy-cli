@@ -1,3 +1,9 @@
+/*
+ * -----------------------------------------------------------------
+ * Copyright © 2026 UISqueezy Inc.
+ * Licensed under the MIT License. See LICENSE in the project root.
+ * -----------------------------------------------------------------
+ */
 import { run } from './cli.js';
 
 const [major] = process.versions.node.split('.').map(Number);

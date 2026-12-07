@@ -1,3 +1,9 @@
+/*
+ * -----------------------------------------------------------------
+ * Copyright © 2026 UISqueezy Inc.
+ * Licensed under the MIT License. See LICENSE in the project root.
+ * -----------------------------------------------------------------
+ */
 import type { Format } from '@uisqueezy/config';
 import { CliError, ExitCode } from './errors.js';
 import { USER_AGENT } from './version.js';

@@ -1,3 +1,9 @@
+/*
+ * -----------------------------------------------------------------
+ * Copyright © 2026 UISqueezy Inc.
+ * Licensed under the MIT License. See LICENSE in the project root.
+ * -----------------------------------------------------------------
+ */
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import type { Io } from './context.js';

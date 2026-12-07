@@ -1,3 +1,9 @@
+/*
+ * -----------------------------------------------------------------
+ * Copyright © 2026 UISqueezy Inc.
+ * Licensed under the MIT License. See LICENSE in the project root.
+ * -----------------------------------------------------------------
+ */
 // Single-file bundle: dist/cli.js (ESM, Node 20+, no runtime dependencies).
 import { readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';

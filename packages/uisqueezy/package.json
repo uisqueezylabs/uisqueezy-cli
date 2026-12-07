@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "UISqueezy CLI — `npx uisqueezy pull`. Same as @uisqueezy/cli.",
   "license": "MIT",
-  "author": "Anystation Inc.",
+  "author": "UISqueezy Inc.",
   "homepage": "https://github.com/uisqueezylabs/uisqueezy-cli#readme",
   "repository": {
     "type": "git",

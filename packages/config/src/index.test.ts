@@ -1,3 +1,9 @@
+/*
+ * -----------------------------------------------------------------
+ * Copyright © 2026 UISqueezy Inc.
+ * Licensed under the MIT License. See LICENSE in the project root.
+ * -----------------------------------------------------------------
+ */
 import { describe, expect, it } from 'vitest';
 import { ConfigSchema, SCHEMA_URL, typesPathFor, validateConfig } from './index.js';
 

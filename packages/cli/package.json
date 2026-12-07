@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Pull UISqueezy design tokens into your repo as CSS, SCSS, Tailwind v4, TypeScript, JavaScript or DTCG — locally and in CI.",
   "license": "MIT",
-  "author": "Anystation Inc.",
+  "author": "UISqueezy Inc.",
   "homepage": "https://github.com/uisqueezylabs/uisqueezy-cli#readme",
   "repository": {
     "type": "git",

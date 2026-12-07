@@ -1,3 +1,9 @@
+/*
+ * -----------------------------------------------------------------
+ * Copyright © 2026 UISqueezy Inc.
+ * Licensed under the MIT License. See LICENSE in the project root.
+ * -----------------------------------------------------------------
+ */
 /**
  * `uisqueezy.config.json`: the single source of the schema, the TypeScript type and validation.
  * Used by the UISqueezy CLI and other UISqueezy integrations. Breaking changes only in a new major

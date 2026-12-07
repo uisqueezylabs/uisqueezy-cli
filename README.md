@@ -37,4 +37,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT
 
 ## License
 
-[MIT](LICENSE) © Anystation Inc.
+[MIT](LICENSE) © UISqueezy Inc.

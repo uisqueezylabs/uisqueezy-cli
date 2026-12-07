@@ -1,3 +1,9 @@
+/*
+ * -----------------------------------------------------------------
+ * Copyright © 2026 UISqueezy Inc.
+ * Licensed under the MIT License. See LICENSE in the project root.
+ * -----------------------------------------------------------------
+ */
 import { DEFAULT_API_URL } from '@uisqueezy/config';
 import { CliError, ExitCode } from './errors.js';
 

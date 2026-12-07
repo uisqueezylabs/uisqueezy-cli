@@ -1,3 +1,9 @@
+/*
+ * -----------------------------------------------------------------
+ * Copyright © 2026 UISqueezy Inc.
+ * Licensed under the MIT License. See LICENSE in the project root.
+ * -----------------------------------------------------------------
+ */
 // Publishes every package whose version is not on npm yet, in dependency order.
 // `pnpm pack` turns `workspace:*` into real versions; `npm publish` (11.5.1+) does trusted
 // publishing (OIDC) and attaches provenance. Run only from .github/workflows/release.yml.
