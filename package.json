@@ -13,7 +13,7 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "changeset": "changeset",
-    "version-packages": "changeset version",
+    "version-packages": "changeset version && biome format --write .",
     "release": "pnpm build && changeset publish"
   },
   "devDependencies": {

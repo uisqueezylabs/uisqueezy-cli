@@ -11,12 +11,7 @@
     "directory": "packages/config"
   },
   "bugs": "https://github.com/uisqueezylabs/uisqueezy-cli/issues",
-  "keywords": [
-    "uisqueezy",
-    "design-tokens",
-    "config",
-    "json-schema"
-  ],
+  "keywords": ["uisqueezy", "design-tokens", "config", "json-schema"],
   "engines": {
     "node": ">=18"
   },
@@ -37,10 +32,7 @@
     "./schema.json": "./schema.json",
     "./package.json": "./package.json"
   },
-  "files": [
-    "dist",
-    "schema.json"
-  ],
+  "files": ["dist", "schema.json"],
   "sideEffects": false,
   "scripts": {
     "build": "node scripts/build.mjs",

@@ -11,14 +11,7 @@
     "directory": "packages/cli"
   },
   "bugs": "https://github.com/uisqueezylabs/uisqueezy-cli/issues",
-  "keywords": [
-    "uisqueezy",
-    "design-tokens",
-    "tailwind",
-    "css-variables",
-    "dtcg",
-    "cli"
-  ],
+  "keywords": ["uisqueezy", "design-tokens", "tailwind", "css-variables", "dtcg", "cli"],
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -30,9 +23,7 @@
     ".": "./dist/cli.js",
     "./package.json": "./package.json"
   },
-  "files": [
-    "dist"
-  ],
+  "files": ["dist"],
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
