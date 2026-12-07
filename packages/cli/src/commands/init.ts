@@ -4,6 +4,7 @@
  * Licensed under the MIT License. See LICENSE in the project root.
  * -----------------------------------------------------------------
  */
+import { readdir } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import {
 	CONFIG_FILE_NAME,
@@ -46,7 +47,16 @@ const DEFAULT_PATHS: Record<Format, (name: string) => string> = {
 	js: (name) => `src/tokens/${name}.tokens.js`,
 	dtcg: (name) => `tokens/${name}.tokens.json`,
 	resolver: (name) => `tokens/${name}.resolver.json`,
+	swift: (name) => `Sources/DesignTokens/${pascal(name)}Tokens.swift`,
+	kotlin: (name) => `app/src/main/java/design/tokens/${pascal(name)}Tokens.kt`,
 };
+
+/** `acme-web` → `AcmeWeb` (Swift and Kotlin file names follow the type inside). */
+function pascal(name: string): string {
+	const words = name.split(/[^A-Za-z0-9]+/).filter(Boolean);
+	const result = words.map((w) => w[0]!.toUpperCase() + w.slice(1).toLowerCase()).join('');
+	return !result || /^\d/.test(result) ? `Design${result}` : result;
+}
 
 /**
  * Creates uisqueezy.config.json in the current directory. The token comes from the environment
@@ -190,8 +200,14 @@ function parseFormats(value: string | undefined): Format[] | undefined {
 	return list as Format[];
 }
 
-/** Tailwind if the project uses tailwindcss, TypeScript if it uses typescript, CSS otherwise. */
+/**
+ * Swift for an iOS project (Package.swift or an Xcode project), Kotlin for an Android or Gradle
+ * project; otherwise Tailwind if the project uses tailwindcss, TypeScript if it uses typescript,
+ * CSS when nothing else matches.
+ */
 async function suggestFormats(cwd: string): Promise<Format[]> {
+	const native = await suggestNativeFormats(cwd);
+	if (native.length > 0) return native;
 	let deps: Record<string, unknown> = {};
 	try {
 		const pkg = JSON.parse(
@@ -205,6 +221,29 @@ async function suggestFormats(cwd: string): Promise<Format[]> {
 	if ('tailwindcss' in deps) formats.push('tailwind');
 	if ('typescript' in deps) formats.push('ts');
 	return formats.length > 0 ? formats : ['css'];
+}
+
+async function suggestNativeFormats(cwd: string): Promise<Format[]> {
+	let entries: string[] = [];
+	try {
+		entries = await readdir(cwd);
+	} catch {
+		return [];
+	}
+	const formats: Format[] = [];
+	if (
+		entries.includes('Package.swift') ||
+		entries.some((e) => /\.xcodeproj$|\.xcworkspace$/.test(e))
+	) {
+		formats.push('swift');
+	}
+	if (
+		entries.some((e) => /^(settings|build)\.gradle(\.kts)?$/.test(e)) ||
+		entries.includes('AndroidManifest.xml')
+	) {
+		formats.push('kotlin');
+	}
+	return formats;
 }
 
 /** Paths in the config are relative to it and use `/` on every OS. */

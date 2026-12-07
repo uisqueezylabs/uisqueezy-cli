@@ -1,6 +1,6 @@
 # UISqueezy CLI
 
-Pull your [UISqueezy](https://www.uisqueezy.com) design tokens into your repository as CSS, SCSS, Tailwind CSS v4, TypeScript, JavaScript or DTCG JSON. It works locally and in CI.
+Pull your [UISqueezy](https://www.uisqueezy.com) design tokens into your repository as CSS, SCSS, Tailwind CSS v4, TypeScript, JavaScript, DTCG JSON, Swift (iOS) or Kotlin (Android). It works locally and in CI.
 
 ```bash
 npx uisqueezy init     # once: creates uisqueezy.config.json
@@ -38,7 +38,7 @@ A config file that contains a `token`, `apiKey` or similar field is rejected.
 
 | Command | |
 |---|---|
-| `uisqueezy init` | Asks for the token (hidden) if `UISQUEEZY_TOKEN` is not set and finds the project from it. Suggests formats from your `package.json` (`tailwindcss` → tailwind, `typescript` → ts), writes `uisqueezy.config.json` and adds `.uisqueezy/` to `.gitignore`. Without prompts: `--yes [--format tailwind,ts] [--path file]`. `--force` replaces an existing config. |
+| `uisqueezy init` | Asks for the token (hidden) if `UISQUEEZY_TOKEN` is not set and finds the project from it. Suggests formats from your project (`Package.swift` or an Xcode project → swift, a Gradle project → kotlin, `tailwindcss` → tailwind, `typescript` → ts), writes `uisqueezy.config.json` and adds `.uisqueezy/` to `.gitignore`. Without prompts: `--yes [--format tailwind,ts] [--path file]`. `--force` replaces an existing config. |
 | `uisqueezy pull` | Downloads every output. Unchanged files are not rewritten. |
 | `uisqueezy pull --check` | Writes nothing. Exits **1** if a file is missing or differs from UISqueezy. Use it in CI to keep committed files in sync. |
 | `uisqueezy status` | Shows the API, the token (prefix, name, scopes), the project, and per file whether it is up to date, edited locally, missing or never pulled. |
@@ -82,11 +82,12 @@ A config file that contains a `token`, `apiKey` or similar field is rejected.
 |---|---|
 | `projectId` | The project the token belongs to. |
 | `apiUrl` | Optional. Default `https://api.uisqueezy.com`. |
-| `outputs[].format` | `css`, `scss`, `tailwind` (v4), `ts`, `js`, `dtcg`, `resolver` |
+| `outputs[].format` | `css`, `scss`, `tailwind` (v4), `ts`, `js`, `dtcg`, `resolver`, `swift` (SwiftUI + UIKit), `kotlin` (Jetpack Compose) |
 | `outputs[].path` | Relative to the config file. Always use `/`, on Windows too. |
-| `outputs[].modes` | Only these modes, e.g. `["theme/dark"]`. The default mode is always included. Without it you get all modes. An unknown mode fails with the list of available modes. Supported by `css`, `scss`, `tailwind`, `ts` and `js`. |
+| `outputs[].modes` | Only these modes, e.g. `["theme/dark"]`. The default mode is always included. Without it you get all modes. An unknown mode fails with the list of available modes. Supported by `css`, `scss`, `tailwind`, `ts`, `js`, `swift` and `kotlin`. |
 | `outputs[].options.resetDefaults` | `tailwind`: drops Tailwind's default theme in the namespaces your project defines. |
 | `outputs[].options.types` | `js`: also writes the `.d.ts` next to the file. |
+| `outputs[].options.packageName` | `kotlin`: package of the generated file, e.g. `com.acme.tokens`. Default `design.tokens`. |
 
 The schema lives in [`@uisqueezy/config`](https://www.npmjs.com/package/@uisqueezy/config). Editors validate and autocomplete the file through `$schema`.
 

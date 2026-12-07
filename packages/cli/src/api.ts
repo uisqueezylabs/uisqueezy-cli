@@ -25,6 +25,8 @@ export interface ExportRequest {
 	format: Format | 'dts';
 	modes?: string[];
 	resetDefaults?: boolean;
+	/** kotlin only. */
+	packageName?: string;
 }
 
 export type ExportResponse =
@@ -72,6 +74,7 @@ export class ApiClient {
 		const query = new URLSearchParams({ format: request.format });
 		if (request.modes?.length) query.set('modes', request.modes.join(','));
 		if (request.resetDefaults) query.set('resetDefaults', 'true');
+		if (request.packageName) query.set('packageName', request.packageName);
 		return `${this.baseUrl}/api/v1/ui/variables/${encodeURIComponent(request.projectId)}/export?${query}`;
 	}
 

@@ -95,6 +95,7 @@ export function targetsOf({ dir, config }: LoadedConfig): Target[] {
 			format: output.format,
 			...(output.modes ? { modes: output.modes } : {}),
 			...(output.options?.resetDefaults ? { resetDefaults: true } : {}),
+			...(output.options?.packageName ? { packageName: output.options.packageName } : {}),
 		};
 		const main = target(dir, output.path!, request);
 		if (output.format !== 'js' || !output.options?.types) return [main];

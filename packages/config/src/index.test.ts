@@ -50,13 +50,13 @@ describe('validateConfig', () => {
 			errorsOf({
 				projectId: 'nope',
 				outputs: [
-					{ format: 'swift', path: 'a' },
+					{ format: 'xml', path: 'a' },
 					{ format: 'ts', path: 'b', modes: ['dark'], extra: 1 },
 				],
 			}),
 		).toEqual([
 			'projectId: projectId must be the project UUID (project settings → Access tokens).',
-			'outputs[0].format: Unknown format "swift"; use one of: css, scss, dtcg, resolver, tailwind, ts, js.',
+			'outputs[0].format: Unknown format "xml"; use one of: css, scss, dtcg, resolver, tailwind, ts, js, swift, kotlin.',
 			'outputs[1].extra: Unknown field "extra".',
 			'outputs[1].modes[0]: Mode "dark" must look like "axis/mode", e.g. "theme/dark".',
 		]);
@@ -83,7 +83,7 @@ describe('validateConfig', () => {
 		).toEqual([
 			'outputs[0]: Missing "path": the file to write, relative to the config file.',
 			'outputs[1].dir: "dir" is reserved for multi-file formats; css writes one file — use "path".',
-			'outputs[2].modes: "modes" is not supported for dtcg (only css, scss, tailwind, ts, js).',
+			'outputs[2].modes: "modes" is not supported for dtcg (only css, scss, tailwind, ts, js, swift, kotlin).',
 			'outputs[3].options.resetDefaults: "resetDefaults" applies to the tailwind format only.',
 			'outputs[3].options.types: "types" applies to the js format only.',
 			'outputs[5].path: "./X/T.d.ts" is also written by outputs[4].',
@@ -96,7 +96,40 @@ describe('schema', () => {
 		const json = JSON.parse(JSON.stringify(ConfigSchema));
 		expect(json.$id).toBe('https://unpkg.com/@uisqueezy/config@1/schema.json');
 		expect(json.required).toEqual(['projectId', 'outputs']);
-		expect(json.properties.outputs.items.properties.format.anyOf).toHaveLength(7);
+		expect(json.properties.outputs.items.properties.format.anyOf).toHaveLength(9);
+	});
+
+	it('accepts swift and kotlin, with packageName for kotlin only', () => {
+		expect(
+			validateConfig({
+				projectId,
+				outputs: [
+					{ format: 'swift', path: 'Sources/Tokens/AcmeTokens.swift', modes: ['theme/dark'] },
+					{
+						format: 'kotlin',
+						path: 'app/AcmeTokens.kt',
+						options: { packageName: 'com.acme.tokens' },
+					},
+				],
+			}).ok,
+		).toBe(true);
+		expect(
+			errorsOf({
+				projectId,
+				outputs: [
+					{ format: 'swift', path: 'a.swift', options: { packageName: 'com.acme' } },
+					{ format: 'kotlin', path: 'b.kt', options: { packageName: 'Com.Acme' } },
+				],
+			}),
+		).toEqual([
+			'outputs[1].options.packageName: packageName must be a lowercase Kotlin package such as "com.acme.tokens".',
+		]);
+		expect(
+			errorsOf({
+				projectId,
+				outputs: [{ format: 'swift', path: 'a.swift', options: { packageName: 'com.acme' } }],
+			}),
+		).toEqual(['outputs[0].options.packageName: "packageName" applies to the kotlin format only.']);
 	});
 
 	it('typesPathFor', () => {

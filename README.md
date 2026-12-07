@@ -1,6 +1,6 @@
 # UISqueezy CLI
 
-Pull [UISqueezy](https://www.uisqueezy.com) design tokens into your repository as CSS, SCSS, Tailwind CSS v4, TypeScript, JavaScript or DTCG. It works locally and in CI.
+Pull [UISqueezy](https://www.uisqueezy.com) design tokens into your repository as CSS, SCSS, Tailwind CSS v4, TypeScript, JavaScript, DTCG, Swift (iOS) or Kotlin (Android). It works locally and in CI.
 
 ```bash
 npx uisqueezy init

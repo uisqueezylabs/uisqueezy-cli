@@ -46,6 +46,8 @@ export class MockApi {
 		dts: 'export declare const tokens: { readonly blue: "#00f" };\n',
 		dtcg: '{\n  "color": {}\n}\n',
 		resolver: '{\n  "version": "2025.10"\n}\n',
+		swift: 'import SwiftUI\npublic enum AcmeTokens {} // modes={modes}\n',
+		kotlin: 'package {package}\nobject AcmeTokens\n',
 	};
 	/** Responses to send before the normal handling (status codes, e.g. [503, 503]). */
 	failures: Array<{ status: number; headers?: Record<string, string> }> = [];
@@ -125,7 +127,9 @@ export class MockApi {
 			const template = this.files[format];
 			if (template === undefined) return error(400, 'BAD_FORMAT', `Unknown format ${format}`);
 			const body =
-				template.replace('{modes}', modes ?? 'all') +
+				template
+					.replace('{modes}', modes ?? 'all')
+					.replace('{package}', url.searchParams.get('packageName') ?? 'design.tokens') +
 				(url.searchParams.get('resetDefaults') === 'true' ? '/* reset */\n' : '');
 			const etag = `"${createHash('sha256').update(body).digest('base64url')}"`;
 			if (req.headers['if-none-match'] === etag) return send(304, '', { etag });
