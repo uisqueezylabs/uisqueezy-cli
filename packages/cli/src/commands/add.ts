@@ -4,7 +4,13 @@
  * Licensed under the MIT License. See LICENSE in the project root.
  * -----------------------------------------------------------------
  */
-import { FORMATS, type Format, type Output, validateConfig } from '@uisqueezy/config';
+import {
+	CONFIG_FILE_NAME,
+	FORMATS,
+	type Format,
+	type Output,
+	validateConfig,
+} from '@uisqueezy/config';
 import { type LoadedConfig, loadConfig } from '../config.js';
 import { type GlobalOptions, type Io, Reporter } from '../context.js';
 import { configError, ExitCode, type ExitCodeValue } from '../errors.js';
@@ -59,24 +65,28 @@ export async function add(
 	}
 
 	const prompt = interactive ? (shared?.prompt ?? new Prompter(io)) : null;
+	if (prompt && !shared) prompt.intro('uisqueezy add');
 	try {
 		if (!formats) {
 			const used = new Set(existing.map((o) => o.format));
 			const available = FORMATS.filter((f) => !used.has(f));
 			if (available.length === 0) {
-				report.info('Every format is already in the config.');
+				prompt!.outro('Every format is already in the config.');
 				return ExitCode.OK;
 			}
-			report.info('Formats not in the config yet:');
-			for (const f of available) report.info(`  ${f.padEnd(9)} ${FORMAT_HINTS[f]}`);
-			formats = parseFormats(await prompt!.ask('Formats to add (comma-separated)')) ?? [];
+			prompt!.info(`In the config: ${existing.map((o) => o.format).join(', ')}`);
+			formats = await prompt!.choose(
+				'Which formats do you want to add?',
+				available.map((f) => ({ value: f, label: f, hint: FORMAT_HINTS[f] })),
+				[],
+			);
 		}
 
 		const name = nameFromOutputs(existing);
 		const added: Output[] = [];
 		for (const format of formats) {
 			let path = flags.path ?? DEFAULT_PATHS[format](name);
-			if (prompt && !flags.path) path = await prompt.ask(`Path for ${format}`, path);
+			if (prompt && !flags.path) path = await prompt.ask(`Where should ${format} go?`, path);
 			path = toPosix(path, loaded.dir);
 			if (!flags.path && existing.some((o) => o.format === format)) {
 				throw configError(
@@ -98,16 +108,30 @@ export async function add(
 
 		await editOutputs(loaded, (outputs) => [...outputs, ...added]);
 		report.result({ command: 'add', config: loaded.file, added });
-		for (const output of added) report.info(`added    ${output.format.padEnd(9)} ${output.path}`);
+		if (prompt) {
+			prompt.success(
+				`Added ${added.map((o) => `${o.format} (${o.path})`).join(', ')} to ${CONFIG_FILE_NAME}.`,
+			);
+		} else {
+			for (const output of added) {
+				report.info(`added    ${output.format.padEnd(9)} ${output.path}`);
+			}
+		}
 
 		const pullNow =
 			flags.pull || (prompt ? await prompt.confirm('Pull the files now?', true) : false);
-		prompt?.close();
-		if (pullNow) {
-			report.info('');
-			return await pull(options, io, { check: false });
+		if (prompt) {
+			if (pullNow) {
+				const code = await pull(options, io, { check: false, prompt });
+				if (code !== ExitCode.OK) return code;
+				prompt.outro('Done.');
+			} else {
+				prompt.outro('Run `uisqueezy pull` to download the files.');
+			}
+			return ExitCode.OK;
 		}
 		report.info('');
+		if (pullNow) return await pull(options, io, { check: false });
 		report.info('Next: uisqueezy pull');
 		return ExitCode.OK;
 	} finally {

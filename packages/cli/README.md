@@ -9,7 +9,7 @@ npx uisqueezy add kotlin    # later: add another format
 ```
 
 - Requires **Node.js 20+** on Linux, macOS or Windows.
-- Ships as a single file with no runtime dependencies.
+- Ships as a single file with no runtime dependencies. In a terminal, `init` and `add` let you pick formats with the arrow keys; in CI the output stays plain.
 - Unchanged files are not downloaded again: the CLI keeps an ETag cache and the server answers `304`.
 - Files are written atomically, so dev servers never see a half-written file.
 

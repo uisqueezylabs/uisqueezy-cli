@@ -43,7 +43,9 @@
     "test": "node scripts/build.mjs && vitest run"
   },
   "devDependencies": {
-    "@uisqueezy/config": "workspace:*"
+    "@clack/prompts": "^1.9.0",
+    "@uisqueezy/config": "workspace:*",
+    "picocolors": "^1.1.1"
   },
   "publishConfig": {
     "access": "public"

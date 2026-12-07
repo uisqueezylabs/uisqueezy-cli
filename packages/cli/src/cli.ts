@@ -179,6 +179,8 @@ function reportError(error: unknown, io: Io, json: boolean): ExitCodeValue {
 			},
 		};
 		io.stdout.write(`${JSON.stringify(body, null, 2)}\n`);
+	} else if (known && error.code === 'ABORTED') {
+		// The prompt has already said it was cancelled.
 	} else {
 		io.stderr.write(`error: ${message}\n`);
 		if (known && error.hint) io.stderr.write(`hint: ${error.hint}\n`);
