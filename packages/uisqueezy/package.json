@@ -1,6 +1,6 @@
 {
   "name": "uisqueezy",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "UISqueezy CLI: pull design tokens as CSS, Tailwind, TypeScript, Swift (iOS) or Kotlin (Android) with `npx uisqueezy pull`. Same as @uisqueezy/cli.",
   "license": "MIT",
   "author": "UISqueezy Inc.",
