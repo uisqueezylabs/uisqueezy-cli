@@ -164,19 +164,26 @@ describe('run (in-process)', () => {
 				interactive: true,
 				env: { UISQUEEZY_API_URL: api.url },
 			});
-			// Each answer is sent once its prompt is shown: readline drops lines typed while no
-			// question is pending (e.g. during the token lookup), which made a fixed delay flaky.
-			const answers: [prompt: string, answer: string][] = [
-				['Access token (input hidden): ', 'uisq_pat_good'],
-				['Formats (', 'css,js'],
-				['Path for css', ''],
-				['Path for js', 'lib/tokens.js'],
-				['to .gitignore?', 'n'],
+			// Each answer is sent once its prompt is shown. Keys as a terminal sends them: Enter,
+			// arrow down, space (toggle), letters.
+			const ENTER = '\r';
+			const DOWN = '\x1b[B';
+			const answers: [prompt: string, keys: string[]][] = [
+				['Access token', [...'uisq_pat_good', ENTER]],
+				// css is suggested (pre-selected); move to js (7th) and select it
+				['Which formats do you need?', [...Array(6).fill(DOWN), ' ', ENTER]],
+				['Where should css go?', [ENTER]],
+				['Where should js go?', [...'lib/tokens.js', ENTER]],
+				['to .gitignore?', ['n', ENTER]],
+				['Pull the files now?', ['n', ENTER]],
 			];
 			const pending = run(['init'], ctx);
-			for (const [prompt, answer] of answers) {
+			for (const [prompt, keys] of answers) {
 				await waitFor(() => output().out.includes(prompt));
-				stdin.write(`${answer}\n`);
+				for (const key of keys) {
+					stdin.write(key);
+					await new Promise((resolve) => setTimeout(resolve, 2));
+				}
 			}
 			expect(await pending).toBe(ExitCode.OK);
 			const config = JSON.parse(await readFile(join(dir, 'uisqueezy.config.json'), 'utf8'));
@@ -191,6 +198,35 @@ describe('run (in-process)', () => {
 		} finally {
 			await api.stop();
 		}
+	});
+
+	it('interactive add: pick a format from the list, accept the path, skip the pull', async () => {
+		await writeFile(
+			join(dir, 'uisqueezy.config.json'),
+			JSON.stringify({
+				projectId: PROJECT_ID,
+				outputs: [{ format: 'css', path: 'src/styles/acme.css' }],
+			}),
+		);
+		const stdin = new PassThrough();
+		const { io: ctx, output } = io({ stdin, interactive: true });
+		const answers: [prompt: string, keys: string[]][] = [
+			['Which formats do you want to add?', [' ', '\r']],
+			['Where should scss go?', ['\r']],
+			['Pull the files now?', ['n', '\r']],
+		];
+		const pending = run(['add'], ctx);
+		for (const [prompt, keys] of answers) {
+			await waitFor(() => output().out.includes(prompt));
+			for (const key of keys) {
+				stdin.write(key);
+				await new Promise((resolve) => setTimeout(resolve, 2));
+			}
+		}
+		expect(await pending).toBe(ExitCode.OK);
+		const config = JSON.parse(await readFile(join(dir, 'uisqueezy.config.json'), 'utf8'));
+		expect(config.outputs.at(-1)).toEqual({ format: 'scss', path: 'src/styles/_acme.scss' });
+		expect(output().out).toContain('uisqueezy pull');
 	});
 
 	it('--version and --help', async () => {

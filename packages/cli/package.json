@@ -1,7 +1,7 @@
 {
   "name": "@uisqueezy/cli",
   "version": "0.2.0",
-  "description": "Pull UISqueezy design tokens into your repo as CSS, SCSS, Tailwind v4, TypeScript, JavaScript or DTCG — locally and in CI.",
+  "description": "Pull UISqueezy design tokens into your repo as CSS, SCSS, Tailwind v4, TypeScript, JavaScript, DTCG, Swift (iOS) or Kotlin (Android), locally and in CI.",
   "license": "MIT",
   "author": "UISqueezy Inc.",
   "homepage": "https://github.com/uisqueezylabs/uisqueezy-cli#readme",
@@ -17,6 +17,10 @@
     "tailwind",
     "css-variables",
     "dtcg",
+    "swift",
+    "kotlin",
+    "jetpack-compose",
+    "swiftui",
     "cli"
   ],
   "type": "module",
@@ -39,7 +43,9 @@
     "test": "node scripts/build.mjs && vitest run"
   },
   "devDependencies": {
-    "@uisqueezy/config": "workspace:*"
+    "@clack/prompts": "^1.9.0",
+    "@uisqueezy/config": "workspace:*",
+    "picocolors": "^1.1.1"
   },
   "publishConfig": {
     "access": "public"

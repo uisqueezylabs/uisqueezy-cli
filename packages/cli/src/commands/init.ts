@@ -4,13 +4,11 @@
  * Licensed under the MIT License. See LICENSE in the project root.
  * -----------------------------------------------------------------
  */
-import { readdir } from 'node:fs/promises';
-import { join, relative, resolve, sep } from 'node:path';
+import { join } from 'node:path';
 import {
 	CONFIG_FILE_NAME,
 	DEFAULT_API_URL,
 	FORMATS,
-	type Format,
 	type Output,
 	SCHEMA_URL,
 	type UisqueezyConfig,
@@ -28,7 +26,17 @@ import {
 } from '../context.js';
 import { CliError, configError, ExitCode, type ExitCodeValue } from '../errors.js';
 import { atomicWrite, readIfExists } from '../files.js';
+import {
+	DEFAULT_PATHS,
+	FORMAT_HINTS,
+	newOutput,
+	parseFormats,
+	suggestFormats,
+	toPosix,
+} from '../formats.js';
 import { Prompter } from '../prompt.js';
+import { add } from './add.js';
+import { pull } from './pull.js';
 
 export interface InitOptions {
 	yes: boolean;
@@ -37,25 +45,6 @@ export interface InitOptions {
 	format?: string;
 	/** Output path; only with a single format. */
 	path?: string;
-}
-
-const DEFAULT_PATHS: Record<Format, (name: string) => string> = {
-	css: (name) => `src/styles/${name}.css`,
-	scss: (name) => `src/styles/_${name}.scss`,
-	tailwind: (name) => `src/styles/${name}.tailwind.css`,
-	ts: (name) => `src/tokens/${name}.tokens.ts`,
-	js: (name) => `src/tokens/${name}.tokens.js`,
-	dtcg: (name) => `tokens/${name}.tokens.json`,
-	resolver: (name) => `tokens/${name}.resolver.json`,
-	swift: (name) => `Sources/DesignTokens/${pascal(name)}Tokens.swift`,
-	kotlin: (name) => `app/src/main/java/design/tokens/${pascal(name)}Tokens.kt`,
-};
-
-/** `acme-web` → `AcmeWeb` (Swift and Kotlin file names follow the type inside). */
-function pascal(name: string): string {
-	const words = name.split(/[^A-Za-z0-9]+/).filter(Boolean);
-	const result = words.map((w) => w[0]!.toUpperCase() + w.slice(1).toLowerCase()).join('');
-	return !result || /^\d/.test(result) ? `Design${result}` : result;
 }
 
 /**
@@ -79,9 +68,25 @@ export async function init(
 
 	const configFile = join(io.cwd, CONFIG_FILE_NAME);
 	if (!flags.force && (await readIfExists(configFile))) {
+		// In a terminal, offer to add formats to the existing config instead of failing.
+		if (interactive && !flags.format && !flags.path) {
+			const prompt = new Prompter(io);
+			prompt.intro('uisqueezy init');
+			prompt.info(`${CONFIG_FILE_NAME} already exists in this directory.`);
+			if (await prompt.confirm('Add formats to it?', true)) {
+				return await add(
+					{ ...options, config: configFile },
+					io,
+					{ yes: false, formats: [], pull: false },
+					{ prompt },
+				);
+			}
+			prompt.outro('Nothing changed. To start over, run `uisqueezy init --force`.');
+			return ExitCode.OK;
+		}
 		throw configError(
 			`${CONFIG_FILE_NAME} already exists in ${io.cwd}.`,
-			'Edit it, or pass --force to replace it.',
+			'Add a format with `uisqueezy add <format>`, or pass --force to replace it.',
 			'CONFIG_EXISTS',
 		);
 	}
@@ -91,6 +96,7 @@ export async function init(
 	}
 
 	const prompt = interactive ? new Prompter(io) : null;
+	prompt?.intro('uisqueezy init');
 	try {
 		let token = tokenFromEnv(options, io);
 		const tokenFromPrompt = !token;
@@ -103,38 +109,50 @@ export async function init(
 					'NO_TOKEN',
 				);
 			}
-			report.info(
+			prompt.info(
 				'Create an access token under project settings → Access tokens (scope export:read).',
 			);
-			token = await prompt.secret('Access token (input hidden): ');
+			token = await prompt.secret('Access token');
 		}
 		checkTokenShape(token, tokenFromPrompt ? 'The token' : options.tokenEnv);
 
 		const apiUrl = resolveApiUrl(options, io);
 		const client = new ApiClient({ apiUrl, token, fetch: io.fetch, sleep: io.sleep });
-		const { project, token: tokenInfo } = await client.describeToken();
-		report.info(`Project: ${project.name}${project.slug ? ` (${project.slug})` : ''}`);
+		const projectLine = ({ project }: Awaited<ReturnType<typeof client.describeToken>>) =>
+			`Project: ${project.name}${project.slug ? ` (${project.slug})` : ''}`;
+		const described = prompt
+			? await prompt.spin(
+					'Checking the token',
+					() => client.describeToken(),
+					projectLine,
+					'Token check failed',
+				)
+			: await client.describeToken();
+		const { project, token: tokenInfo } = described;
+		if (!prompt) report.info(projectLine(described));
 		if (!tokenInfo.scopes.includes('export:read')) {
-			report.problem(
-				'warning: this token lacks the export:read scope; `uisqueezy pull` needs it. Create a token with export:read.',
-			);
+			const warning =
+				'This token lacks the export:read scope; `uisqueezy pull` needs it. Create a token with export:read.';
+			if (prompt) prompt.warn(warning);
+			else report.problem(`warning: ${warning}`);
 		}
 
 		const suggested = await suggestFormats(io.cwd);
 		let formats = requestedFormats ?? suggested;
 		if (prompt && !requestedFormats) {
-			const answer = await prompt.ask(`Formats (${FORMATS.join(', ')})`, suggested.join(','));
-			formats = parseFormats(answer) ?? suggested;
+			formats = await prompt.choose(
+				'Which formats do you need?',
+				FORMATS.map((f) => ({ value: f, label: f, hint: FORMAT_HINTS[f] })),
+				suggested,
+			);
 		}
 
 		const name = project.slug || 'tokens';
 		const outputs: Output[] = [];
 		for (const format of formats) {
 			let path = flags.path ?? DEFAULT_PATHS[format](name);
-			if (prompt && !flags.path) path = await prompt.ask(`Path for ${format}`, path);
-			const output: Output = { format, path: toPosix(path, io.cwd) };
-			if (format === 'js') output.options = { types: true };
-			outputs.push(output);
+			if (prompt && !flags.path) path = await prompt.ask(`Where should ${format} go?`, path);
+			outputs.push(newOutput(format, toPosix(path, io.cwd)));
 		}
 
 		const config: UisqueezyConfig = {
@@ -148,29 +166,59 @@ export async function init(
 			throw configError(valid.errors.map((e) => `${e.path}: ${e.message}`).join('\n'));
 		}
 		await atomicWrite(configFile, `${JSON.stringify(config, null, 2)}\n`);
-		report.info(`Wrote ${CONFIG_FILE_NAME}.`);
+		if (prompt) prompt.success(`Wrote ${CONFIG_FILE_NAME}.`);
+		else report.info(`Wrote ${CONFIG_FILE_NAME}.`);
 
 		const gitignore = join(io.cwd, '.gitignore');
 		const ignored = (await readIfExists(gitignore))?.toString('utf8') ?? null;
 		const hasEntry = ignored?.split(/\r?\n/).some((l) => /^\/?\.uisqueezy\/?$/.test(l.trim()));
 		if (!hasEntry) {
-			const add = prompt
+			const addEntry = prompt
 				? await prompt.confirm(`Add ${CACHE_DIR}/ (local download cache) to .gitignore?`, true)
 				: true;
-			if (add) {
+			if (addEntry) {
 				const prefix = ignored && !ignored.endsWith('\n') ? `${ignored}\n` : (ignored ?? '');
 				await atomicWrite(gitignore, `${prefix}${CACHE_DIR}/\n`);
-				report.info(`Added ${CACHE_DIR}/ to .gitignore.`);
+				if (!prompt) report.info(`Added ${CACHE_DIR}/ to .gitignore.`);
 			}
 		}
 
 		report.result({ config: configFile, project, outputs });
+
+		const setToken = [
+			`export ${options.tokenEnv}=uisq_pat_…`,
+			`PowerShell: $env:${options.tokenEnv}="uisq_pat_…"`,
+		];
+		if (prompt) {
+			if (await prompt.confirm('Pull the files now?', true)) {
+				// The token from the prompt is used for this pull only; it is never saved.
+				const env = { ...io.env, [options.tokenEnv]: token };
+				const code = await pull(options, { ...io, env }, { check: false, prompt });
+				if (code !== ExitCode.OK) return code;
+			}
+			const next = [
+				...(tokenFromPrompt
+					? [
+							'The token was not saved. Set it before the next pull:',
+							...setToken.map((l) => `  ${l}`),
+							'',
+						]
+					: []),
+				'uisqueezy pull            download the files again',
+				'uisqueezy add <format>    add another format',
+				'uisqueezy pull --check    in CI: fail when files are out of date',
+				'',
+				`In CI, store the token as a secret named ${options.tokenEnv}.`,
+			];
+			prompt.note(next.join('\n'), 'Next steps');
+			prompt.outro('Done.');
+			return ExitCode.OK;
+		}
+
 		report.info('');
 		if (tokenFromPrompt) {
 			report.info('The token was not saved. Set it before pulling:');
-			report.info(
-				`  export ${options.tokenEnv}=uisq_pat_…        (PowerShell: $env:${options.tokenEnv}="uisq_pat_…")`,
-			);
+			report.info(`  ${setToken[0]}        (${setToken[1]})`);
 		}
 		report.info('Next:');
 		report.info('  uisqueezy pull            download the files');
@@ -180,73 +228,4 @@ export async function init(
 	} finally {
 		prompt?.close();
 	}
-}
-
-function parseFormats(value: string | undefined): Format[] | undefined {
-	if (value === undefined) return undefined;
-	const list = [
-		...new Set(
-			value
-				.split(',')
-				.map((v) => v.trim().toLowerCase())
-				.filter(Boolean),
-		),
-	];
-	const unknown = list.filter((v) => !(FORMATS as readonly string[]).includes(v));
-	if (unknown.length > 0) {
-		throw configError(`Unknown format(s): ${unknown.join(', ')}. Use: ${FORMATS.join(', ')}.`);
-	}
-	if (list.length === 0) throw configError('No format given.');
-	return list as Format[];
-}
-
-/**
- * Swift for an iOS project (Package.swift or an Xcode project), Kotlin for an Android or Gradle
- * project; otherwise Tailwind if the project uses tailwindcss, TypeScript if it uses typescript,
- * CSS when nothing else matches.
- */
-async function suggestFormats(cwd: string): Promise<Format[]> {
-	const native = await suggestNativeFormats(cwd);
-	if (native.length > 0) return native;
-	let deps: Record<string, unknown> = {};
-	try {
-		const pkg = JSON.parse(
-			(await readIfExists(join(cwd, 'package.json')))?.toString('utf8') ?? '{}',
-		);
-		deps = { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies };
-	} catch {
-		// no or invalid package.json
-	}
-	const formats: Format[] = [];
-	if ('tailwindcss' in deps) formats.push('tailwind');
-	if ('typescript' in deps) formats.push('ts');
-	return formats.length > 0 ? formats : ['css'];
-}
-
-async function suggestNativeFormats(cwd: string): Promise<Format[]> {
-	let entries: string[] = [];
-	try {
-		entries = await readdir(cwd);
-	} catch {
-		return [];
-	}
-	const formats: Format[] = [];
-	if (
-		entries.includes('Package.swift') ||
-		entries.some((e) => /\.xcodeproj$|\.xcworkspace$/.test(e))
-	) {
-		formats.push('swift');
-	}
-	if (
-		entries.some((e) => /^(settings|build)\.gradle(\.kts)?$/.test(e)) ||
-		entries.includes('AndroidManifest.xml')
-	) {
-		formats.push('kotlin');
-	}
-	return formats;
-}
-
-/** Paths in the config are relative to it and use `/` on every OS. */
-function toPosix(path: string, cwd: string): string {
-	return relative(cwd, resolve(cwd, path)).split(sep).join('/');
 }

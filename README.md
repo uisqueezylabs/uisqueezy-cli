@@ -5,6 +5,7 @@ Pull [UISqueezy](https://www.uisqueezy.com) design tokens into your repository a
 ```bash
 npx uisqueezy init
 npx uisqueezy pull
+npx uisqueezy add kotlin     # add a format later
 npx uisqueezy pull --check   # in CI
 ```
 

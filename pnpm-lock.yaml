@@ -29,9 +29,15 @@ importers:
 
   packages/cli:
     devDependencies:
+      '@clack/prompts':
+        specifier: ^1.9.0
+        version: 1.9.0
       '@uisqueezy/config':
         specifier: workspace:*
         version: link:../config
+      picocolors:
+        specifier: ^1.1.1
+        version: 1.1.1
 
   packages/config:
     dependencies:

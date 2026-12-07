@@ -364,3 +364,73 @@ describe('init', () => {
 		expect(result.code).toBe(3);
 	});
 });
+
+describe('add and remove', () => {
+	const config = async () => JSON.parse(await read(join(dir, 'uisqueezy.config.json')));
+
+	it('adds formats with paths named like the existing outputs, and pulls with --pull', async () => {
+		await writeConfig(baseConfig);
+		const result = await cli(['add', 'kotlin', 'swift']);
+		expect([result.code, result.stderr]).toEqual([0, '']);
+		expect((await config()).outputs.slice(2)).toEqual([
+			{ format: 'kotlin', path: 'app/src/main/java/design/tokens/AcmeTokens.kt' },
+			{ format: 'swift', path: 'Sources/DesignTokens/AcmeTokens.swift' },
+		]);
+		expect(api.exportRequests()).toHaveLength(0);
+
+		expect((await cli(['add', 'tailwind', '--path', 'theme.css', '--pull'])).code).toBe(0);
+		expect(await read(join(dir, 'theme.css'))).toContain('@theme');
+		expect(await read(join(dir, 'src/styles/acme.css'))).toContain(':root');
+	});
+
+	it('keeps the rest of the config file as written', async () => {
+		const text = `{\n\t"$schema": "https://example.com/schema.json",\n\t"projectId": "${PROJECT_ID}",\n\t"outputs": [{ "format": "css", "path": "a.css" }]\n}\n`;
+		await write(join(dir, 'uisqueezy.config.json'), text);
+		expect((await cli(['add', 'ts', '--path', 'a.ts'])).code).toBe(0);
+		const after = await read(join(dir, 'uisqueezy.config.json'));
+		expect(
+			after.startsWith('{\n\t"$schema": "https://example.com/schema.json",\n\t"projectId"'),
+		).toBe(true);
+		expect(JSON.parse(after).outputs).toEqual([
+			{ format: 'css', path: 'a.css' },
+			{ format: 'ts', path: 'a.ts' },
+		]);
+	});
+
+	it('refuses duplicates, unknown formats, and add without a format outside a terminal', async () => {
+		await writeConfig(baseConfig);
+		const duplicate = await cli(['add', 'css']);
+		expect([duplicate.code, duplicate.stderr]).toEqual([
+			2,
+			expect.stringContaining('css is already in the config'),
+		]);
+		expect((await cli(['add', 'css', '--path', 'src/styles/acme.css'])).stderr).toContain(
+			'already an output',
+		);
+		expect((await cli(['add', 'css', '--path', 'other.css'])).code).toBe(0);
+		expect((await cli(['add', 'xml'])).code).toBe(2);
+		expect((await cli(['add'])).stderr).toContain('No format given');
+		expect((await cli(['add', 'css,ts', '--path', 'x.css'])).code).toBe(2);
+	});
+
+	it('removes by format or path and keeps the files', async () => {
+		await writeConfig(baseConfig);
+		await cli(['pull']);
+		const result = await cli(['remove', 'css']);
+		expect([result.code, result.stdout]).toEqual([0, expect.stringContaining('removed  css')]);
+		expect((await config()).outputs).toEqual([baseConfig.outputs[1]]);
+		expect(await read(join(dir, 'src/styles/acme.css'))).toContain(':root');
+
+		expect((await cli(['remove', 'scss'])).stderr).toContain('No output matches');
+		expect((await cli(['remove', 'src/tokens/acme.tokens.js'])).stderr).toContain(
+			'at least one output',
+		);
+		expect((await cli(['remove'])).code).toBe(2);
+	});
+
+	it('init points to `add` when a config exists outside a terminal', async () => {
+		await writeConfig(baseConfig);
+		const result = await cli(['init', '--yes']);
+		expect([result.code, result.stderr]).toEqual([2, expect.stringContaining('uisqueezy add')]);
+	});
+});
