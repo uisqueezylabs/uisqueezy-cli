@@ -3,20 +3,68 @@ name: release
 # npm trusted publishing (OIDC): no npm token anywhere; provenance is attached automatically.
 # The trusted publisher of each package on npmjs.com points at this file name (release.yml)
 # and the `npm` environment (required reviewers approve every release).
+#
+# Runs after `version` on main. When the CLI version has no `v<version>` tag yet (the version
+# PR was just merged), it waits for the `npm` approval, publishes and then pushes the tag.
+# A tag pushed by hand (`v*`) still starts a release the same way.
 on:
+  workflow_run:
+    workflows: [version]
+    types: [completed]
+    branches: [main]
   push:
     tags: ['v*']
 
 permissions:
   contents: read
-  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  publish:
+  check:
+    if: github.event_name == 'push' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    environment: npm
+    outputs:
+      release: ${{ steps.version.outputs.release }}
+      tag: ${{ steps.version.outputs.tag }}
+      sha: ${{ steps.version.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+      - name: Find the version to release
+        id: version
+        shell: bash
+        run: |
+          sha="$(git rev-parse HEAD)"
+          tag="v$(node -p "require('./packages/cli/package.json').version")"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            release=true
+          elif git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+            release=false
+          else
+            release=true
+          fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "$tag at $sha: release=$release"
+
+  publish:
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.check.outputs.sha }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -29,3 +77,11 @@ jobs:
       - run: pnpm build
       - run: pnpm test
       - run: node scripts/publish.mjs
+      - name: Push the version tag
+        if: github.event_name == 'workflow_run'
+        env:
+          TAG: ${{ needs.check.outputs.tag }}
+          SHA: ${{ needs.check.outputs.sha }}
+        run: |
+          git tag "$TAG" "$SHA"
+          git push origin "refs/tags/$TAG"

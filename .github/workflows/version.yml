@@ -1,7 +1,8 @@
 name: version
 
 # Opens / updates the "Version Packages" PR from the changesets on main. Publishing is separate
-# (release.yml, on a v* tag) so that every npm release is an explicit, approved step.
+# (release.yml runs after this workflow and waits for the `npm` approval) so that every npm
+# release is an explicit, approved step.
 on:
   push:
     branches: [main]
