@@ -1,0 +1,14 @@
+[
+  {
+    "id": "a",
+    "name": "Brand A",
+    "group": "Brand",
+    "selectedTokenSets": { "core/base": "source", "theme/brand-a": "enabled" }
+  },
+  {
+    "id": "b",
+    "name": "Brand B",
+    "group": "Brand",
+    "selectedTokenSets": { "core/base": "source", "theme/brand-b": "enabled" }
+  }
+]

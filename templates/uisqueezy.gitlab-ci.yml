@@ -1,0 +1,52 @@
+# Copyright © 2026 UISqueezy Inc. Licensed under the MIT License. See LICENSE in the project root.
+#
+# UISqueezy design tokens for GitLab CI. Include it from your .gitlab-ci.yml, pinned to a CLI tag:
+#
+#   include:
+#     - remote: https://raw.githubusercontent.com/uisqueezylabs/uisqueezy-cli/v0.4.0/templates/uisqueezy.gitlab-ci.yml
+#
+# Add UISQUEEZY_TOKEN (scope export:read) under Settings → CI/CD → Variables, Masked and Protected.
+# The uisqueezy:check job fails a merge request whose token files differ from UISqueezy. Change it
+# with the variables below, in the job (uisqueezy:check: { variables: { … } }) or in CI/CD settings.
+# The script runs in any image with Node.js 20+ and a POSIX shell.
+
+.uisqueezy:
+  image: node:22
+  variables:
+    # check (fail when a file differs, write nothing) or pull (write the files).
+    UISQUEEZY_COMMAND: check
+    # A release (e.g. 1.2.0) or a branch slug instead of the current main tokens; not both.
+    UISQUEEZY_VERSION: ''
+    UISQUEEZY_BRANCH: ''
+    # Path of uisqueezy.config.json; default the nearest one from the project directory upwards.
+    UISQUEEZY_CONFIG: ''
+    # npm version of @uisqueezy/cli; pin it for reproducible pipelines.
+    UISQUEEZY_CLI_VERSION: latest
+  script:
+    - |
+      if [ -z "${UISQUEEZY_TOKEN:-}" ]; then
+        echo "UISQUEEZY_TOKEN is not set: add it under Settings → CI/CD → Variables (scope export:read)." >&2
+        exit 2
+      fi
+      set -- pull
+      if [ -n "${UISQUEEZY_VERSION:-}" ]; then set -- "$@" --version "$UISQUEEZY_VERSION"; fi
+      if [ -n "${UISQUEEZY_BRANCH:-}" ]; then set -- "$@" --branch "$UISQUEEZY_BRANCH"; fi
+      if [ -n "${UISQUEEZY_CONFIG:-}" ]; then set -- "$@" --config "$UISQUEEZY_CONFIG"; fi
+      case "${UISQUEEZY_COMMAND:-check}" in
+        check) fix="npx uisqueezy $*"; set -- "$@" --check ;;
+        pull) fix="" ;;
+        *) echo "UISQUEEZY_COMMAND must be check or pull, got \"$UISQUEEZY_COMMAND\"." >&2; exit 2 ;;
+      esac
+      code=0
+      npx --yes "@uisqueezy/cli@${UISQUEEZY_CLI_VERSION:-latest}" "$@" || code=$?
+      if [ "$code" = 1 ]; then
+        echo "Design token files are out of date. Run \`$fix\` and commit the result." >&2
+      fi
+      exit "$code"
+
+uisqueezy:check:
+  extends: .uisqueezy
+  stage: test
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

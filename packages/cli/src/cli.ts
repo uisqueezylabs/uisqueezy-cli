@@ -7,6 +7,7 @@
 import { parseArgs } from 'node:util';
 import { FORMATS } from '@uisqueezy/config';
 import { add, remove } from './commands/add.js';
+import { importTokens } from './commands/import.js';
 import { init } from './commands/init.js';
 import { pull } from './commands/pull.js';
 import { status } from './commands/status.js';
@@ -22,7 +23,13 @@ Usage
   uisqueezy remove <format|path> remove an output from the config (the file is kept)
   uisqueezy pull                 download every output in the config
   uisqueezy pull --check         exit 1 if a file differs from UISqueezy (writes nothing)
+  uisqueezy pull --version 1.2.0 the tokens of a release instead of the current ones
+  uisqueezy pull --branch <slug> the tokens of a branch instead of main
   uisqueezy status               token, project and the state of each file
+  uisqueezy import <file|dir…> --branch <slug>
+                                 import DTCG or Tokens Studio files into a branch
+  uisqueezy import <file…> --dry-run
+                                 show what an import would change (writes nothing)
 
 Options
   -c, --config <path>    config file (default: nearest uisqueezy.config.json)
@@ -39,6 +46,15 @@ init options
       --path <file>      output path (single format only)
       --force            replace an existing config
 
+pull options
+      --check            compare only; exit 1 if a file differs
+      --version <ver>    a release (e.g. 1.2.0); replaces "version"/"branch" in the config
+      --branch <slug>    a branch (main for main); replaces "version"/"branch" in the config
+
+import options
+      --branch <slug>    the branch to write to (required; main changes through a change request)
+      --dry-run          report created, updated and skipped tokens without writing
+
 add options
   -y, --yes              no prompts: default paths
       --path <file>      output path (single format only)
@@ -48,7 +64,7 @@ Formats
   ${FORMATS.join(', ')}
 
 Environment
-  UISQUEEZY_TOKEN        access token (uisq_pat_…, scope export:read); never put it in the config
+  UISQUEEZY_TOKEN        access token (uisq_pat_…, scope export:read; tokens:write to import); never put it in the config
 
 Exit codes
   0 ok · 1 --check found differences · 2 config or usage error · 3 token/permission · 4 network/server
@@ -68,24 +84,40 @@ const OPTIONS = {
 	path: { type: 'string' },
 	force: { type: 'boolean' },
 	pull: { type: 'boolean' },
+	'dry-run': { type: 'boolean' },
+	branch: { type: 'string' },
+	/** `pull --version <release>`, renamed by {@link liftReleaseVersion}. */
+	'pull-version': { type: 'string' },
 } as const;
+
+/** Options that take a value, so the word after them is not the command. */
+const WITH_VALUE = new Set([
+	'-c',
+	'--config',
+	'--api-url',
+	'--token-env',
+	'--format',
+	'--path',
+	'--branch',
+]);
 
 const COMMAND_FLAGS: Record<string, string[]> = {
 	init: ['yes', 'format', 'path', 'force'],
 	add: ['yes', 'path', 'pull'],
 	remove: [],
-	pull: ['check'],
+	pull: ['check', 'pull-version', 'branch'],
 	status: [],
+	import: ['dry-run', 'branch'],
 };
 
 /** Commands that take positional arguments (formats or paths). */
-const WITH_ARGUMENTS = new Set(['add', 'remove']);
+const WITH_ARGUMENTS = new Set(['add', 'remove', 'import']);
 
 /** Runs one CLI invocation and returns the exit code; never throws. */
 export async function run(argv: string[], io: Io): Promise<ExitCodeValue> {
 	let json = argv.includes('--json');
 	try {
-		const { values, positionals } = parseUsage(argv);
+		const { values, positionals } = parseUsage(liftReleaseVersion(argv));
 		json = Boolean(values.json);
 		if (values.version) {
 			io.stdout.write(`${VERSION}\n`);
@@ -145,14 +177,70 @@ export async function run(argv: string[], io: Io): Promise<ExitCodeValue> {
 				});
 			case 'remove':
 				return await remove(options, io, { targets: rest });
-			case 'pull':
-				return await pull(options, io, { check: Boolean(values.check) });
+			case 'pull': {
+				const version = flagValue('--version', values['pull-version']);
+				const branch = flagValue('--branch', values.branch);
+				if (version && branch) {
+					throw configError('Use --version or --branch, not both.', undefined, 'USAGE');
+				}
+				return await pull(options, io, {
+					check: Boolean(values.check),
+					source: { ...(version ? { version } : {}), ...(branch ? { branch } : {}) },
+				});
+			}
+			case 'import':
+				return await importTokens(options, io, {
+					paths: rest,
+					dryRun: Boolean(values['dry-run']),
+					branch: flagValue('--branch', values.branch),
+				});
 			default:
 				return await status(options, io);
 		}
 	} catch (error) {
 		return reportError(error, io, json);
 	}
+}
+
+/**
+ * `--version` prints the CLI version, except after `pull`, where `--version <release>` picks a
+ * release: that one becomes `--pull-version`.
+ */
+export function liftReleaseVersion(argv: string[]): string[] {
+	const out: string[] = [];
+	let command: string | undefined;
+	for (let i = 0; i < argv.length; i++) {
+		const arg = argv[i]!;
+		if (command === 'pull' && (arg === '--version' || arg.startsWith('--version='))) {
+			const value = arg === '--version' ? argv[i + 1] : arg.slice('--version='.length);
+			if (arg === '--version') i++;
+			if (!value || value.startsWith('-')) {
+				throw configError(
+					'--version needs a release version, e.g. `uisqueezy pull --version 1.2.0`.',
+					'`uisqueezy --version` prints the CLI version.',
+					'USAGE',
+				);
+			}
+			out.push(`--pull-version=${value}`);
+			continue;
+		}
+		if (command === undefined && !arg.startsWith('-')) command = arg;
+		out.push(arg);
+		if (command === undefined && WITH_VALUE.has(arg) && i + 1 < argv.length) out.push(argv[++i]!);
+	}
+	return out;
+}
+
+function flagValue(name: string, value: string | undefined): string | undefined {
+	if (value === undefined) return undefined;
+	if (!/^\S+$/.test(value)) {
+		throw configError(
+			`${name} must be a single word without spaces, got "${value}".`,
+			undefined,
+			'USAGE',
+		);
+	}
+	return value;
 }
 
 function parseUsage(argv: string[]) {

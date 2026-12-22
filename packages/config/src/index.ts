@@ -123,6 +123,22 @@ export const ConfigSchema = Type.Object(
 				description: `API base URL. Default: ${DEFAULT_API_URL}.`,
 			}),
 		),
+		version: Type.Optional(
+			Type.String({
+				pattern: '^\\S+$',
+				maxLength: 64,
+				description:
+					'Pull this release (its version, e.g. "1.2.0") instead of the current tokens. Not together with "branch".',
+			}),
+		),
+		branch: Type.Optional(
+			Type.String({
+				pattern: '^\\S+$',
+				maxLength: 80,
+				description:
+					'Pull this branch (its slug) instead of main. "main" is the same as leaving it out. Not together with "version".',
+			}),
+		),
 		outputs: Type.Array(OutputSchema, {
 			minItems: 1,
 			description: 'Files the CLI writes.',
@@ -173,6 +189,13 @@ export function validateConfig(input: unknown): ValidationResult {
 	if (errors.length > 0) return { ok: false, errors };
 
 	const config = input as UisqueezyConfig;
+	if (config.version !== undefined && config.branch !== undefined) {
+		errors.push({
+			path: 'branch',
+			message: 'Use "version" (a release) or "branch", not both.',
+			code: 'SCHEMA',
+		});
+	}
 	const seen = new Map<string, number>();
 	config.outputs.forEach((output, index) => {
 		const at = `outputs[${index}]`;
@@ -271,6 +294,10 @@ function describe(path: string, message: string, value: unknown): string {
 	if (path === 'outputs' && Array.isArray(value)) {
 		return 'outputs must list at least one file, e.g. { "format": "css", "path": "src/tokens.css" }.';
 	}
+	if (field === 'version' && path === 'version')
+		return 'version must be a release version without spaces, e.g. "1.2.0".';
+	if (field === 'branch' && path === 'branch')
+		return 'branch must be a branch slug without spaces, e.g. "dark-mode".';
 	if (field === 'apiUrl') return 'apiUrl must start with https:// (or http:// for local servers).';
 	if (field === 'packageName')
 		return 'packageName must be a lowercase Kotlin package such as "com.acme.tokens".';

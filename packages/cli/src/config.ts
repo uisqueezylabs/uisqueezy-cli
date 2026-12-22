@@ -25,6 +25,25 @@ export interface LoadedConfig {
 	config: UisqueezyConfig;
 }
 
+/** Where the tokens come from: a release, a branch, or main (both unset). */
+export interface Source {
+	version?: string;
+	branch?: string;
+}
+
+/** `--version` / `--branch` replace the config's choice; `main` is the same as no branch. */
+export function sourceOf(config: UisqueezyConfig, flags: Source = {}): Source {
+	const chosen = flags.version || flags.branch ? flags : config;
+	if (chosen.version) return { version: chosen.version };
+	if (chosen.branch && chosen.branch.toLowerCase() !== 'main') return { branch: chosen.branch };
+	return {};
+}
+
+export function describeSource(source: Source): string {
+	if (source.version) return `release ${source.version}`;
+	return source.branch ? `branch ${source.branch}` : 'main';
+}
+
 /** One file the CLI writes; `js` with `types` produces two. */
 export interface Target {
 	format: Format | 'dts';
@@ -88,7 +107,10 @@ export async function loadConfig(cwd: string, explicit?: string): Promise<Loaded
 	return { file, dir: dirname(file), config: result.config };
 }
 
-export function targetsOf({ dir, config }: LoadedConfig): Target[] {
+export function targetsOf(
+	{ dir, config }: LoadedConfig,
+	source: Source = sourceOf(config),
+): Target[] {
 	return config.outputs.flatMap((output) => {
 		const request: ExportRequest = {
 			projectId: config.projectId,
@@ -96,6 +118,7 @@ export function targetsOf({ dir, config }: LoadedConfig): Target[] {
 			...(output.modes ? { modes: output.modes } : {}),
 			...(output.options?.resetDefaults ? { resetDefaults: true } : {}),
 			...(output.options?.packageName ? { packageName: output.options.packageName } : {}),
+			...source,
 		};
 		const main = target(dir, output.path!, request);
 		if (output.format !== 'js' || !output.options?.types) return [main];

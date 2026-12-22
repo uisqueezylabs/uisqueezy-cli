@@ -1,0 +1,55 @@
+# Copyright © 2026 UISqueezy Inc. Licensed under the MIT License. See LICENSE in the project root.
+name: UISqueezy design tokens
+description: Check that the design token files in your repo match UISqueezy (pull --check), or pull them.
+author: UISqueezy Inc.
+branding:
+  icon: droplet
+  color: purple
+
+inputs:
+  token:
+    description: Access token with the export:read scope (uisq_pat_…). Pass it from a secret.
+    required: true
+  command:
+    description: "check: fail when a file is missing or differs (writes nothing). pull: write the files."
+    default: check
+  version:
+    description: Use this release (e.g. 1.2.0) instead of the current tokens. Not together with branch.
+    default: ''
+  branch:
+    description: Use this branch (its slug) instead of main. Not together with version.
+    default: ''
+  config:
+    description: Path of uisqueezy.config.json. Default the nearest one from working-directory upwards.
+    default: ''
+  working-directory:
+    description: Directory to run in.
+    default: .
+  api-url:
+    description: API base URL. Default the config's apiUrl, then https://api.uisqueezy.com.
+    default: ''
+  cli-version:
+    description: npm version of @uisqueezy/cli. Default the version of this action's tag (v0.4.0 → 0.4.0), otherwise latest.
+    default: ''
+
+outputs:
+  status:
+    description: "up-to-date, out-of-date (check found differences), pulled, or failed."
+    value: ${{ steps.run.outputs.status }}
+
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/action/run.sh"
+      env:
+        INPUT_TOKEN: ${{ inputs.token }}
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_BRANCH: ${{ inputs.branch }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        INPUT_API_URL: ${{ inputs.api-url }}
+        INPUT_CLI_VERSION: ${{ inputs.cli-version }}
+        ACTION_REF: ${{ github.action_ref }}

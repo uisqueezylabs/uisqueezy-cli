@@ -1,0 +1,3 @@
+{
+  "accent": { "$type": "color", "$value": "{color.green.500}", "$description": "Accent of brand A" }
+}
