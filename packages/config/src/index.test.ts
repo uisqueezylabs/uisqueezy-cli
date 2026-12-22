@@ -132,6 +132,19 @@ describe('schema', () => {
 		).toEqual(['outputs[0].options.packageName: "packageName" applies to the kotlin format only.']);
 	});
 
+	it('accepts a release version or a branch, not both', () => {
+		const outputs = [{ format: 'css', path: 'a.css' }];
+		expect(validateConfig({ projectId, version: '1.2.0', outputs }).ok).toBe(true);
+		expect(validateConfig({ projectId, branch: 'dark-mode', outputs }).ok).toBe(true);
+		expect(errorsOf({ projectId, version: '1.2.0', branch: 'dark-mode', outputs })).toEqual([
+			'branch: Use "version" (a release) or "branch", not both.',
+		]);
+		expect(errorsOf({ projectId, version: '1.2 beta', branch: '', outputs })).toEqual([
+			'version: version must be a release version without spaces, e.g. "1.2.0".',
+			'branch: branch must be a branch slug without spaces, e.g. "dark-mode".',
+		]);
+	});
+
 	it('typesPathFor', () => {
 		expect(typesPathFor('a/t.js')).toBe('a/t.d.ts');
 		expect(typesPathFor('t.mjs')).toBe('t.d.mts');

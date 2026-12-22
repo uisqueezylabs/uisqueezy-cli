@@ -43,8 +43,10 @@ A config file that contains a `token`, `apiKey` or similar field is rejected.
 | `uisqueezy add [format…]` | Adds formats to the config, e.g. `uisqueezy add kotlin swift`. Without a format it lists the formats not in the config and asks. Paths follow the names your config already uses; `--path file` sets one (single format). `--pull` downloads right away. |
 | `uisqueezy remove <format or path>` | Removes an output from the config. The file already written is kept. |
 | `uisqueezy pull` | Downloads every output. Unchanged files are not rewritten. |
+| `uisqueezy pull --version 1.2.0` | Downloads the tokens of that release instead of the current ones. An unknown version exits **2**. |
+| `uisqueezy pull --branch <slug>` | Downloads the tokens of that branch instead of main (`--branch main`: main). An unknown branch exits **2**. `--version` and `--branch` replace `version` and `branch` from the config, also with `--check`. |
 | `uisqueezy pull --check` | Writes nothing. Exits **1** if a file is missing or differs from UISqueezy. Use it in CI to keep committed files in sync. |
-| `uisqueezy status` | Shows the API, the token (prefix, name, scopes), the project, and per file whether it is up to date, edited locally, missing or never pulled. |
+| `uisqueezy status` | Shows the API, the token (prefix, name, scopes), the project, the source from the config (main, a release or a branch), and per file whether it is up to date, edited locally, missing or never pulled. |
 
 ### Global options
 
@@ -85,6 +87,8 @@ A config file that contains a `token`, `apiKey` or similar field is rejected.
 |---|---|
 | `projectId` | The project the token belongs to. |
 | `apiUrl` | Optional. Default `https://api.uisqueezy.com`. |
+| `version` | Optional. Always pull this release, e.g. `"1.2.0"`: pinned tokens that change only when you change the version. Not together with `branch`. |
+| `branch` | Optional. Pull this branch (its slug) instead of main. Not together with `version`. |
 | `outputs[].format` | `css`, `scss`, `tailwind` (v4), `ts`, `js`, `dtcg`, `resolver`, `swift` (SwiftUI + UIKit), `kotlin` (Jetpack Compose) |
 | `outputs[].path` | Relative to the config file. Always use `/`, on Windows too. |
 | `outputs[].modes` | Only these modes, e.g. `["theme/dark"]`. The default mode is always included. Without it you get all modes. An unknown mode fails with the list of available modes. Supported by `css`, `scss`, `tailwind`, `ts`, `js`, `swift` and `kotlin`. |

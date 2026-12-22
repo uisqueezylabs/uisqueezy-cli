@@ -6,7 +6,14 @@
  */
 import { ApiClient, type TokenInfo } from '../api.js';
 import { loadCache } from '../cache.js';
-import { findConfig, type LoadedConfig, loadConfig, targetsOf } from '../config.js';
+import {
+	describeSource,
+	findConfig,
+	type LoadedConfig,
+	loadConfig,
+	sourceOf,
+	targetsOf,
+} from '../config.js';
 import { type GlobalOptions, type Io, Reporter, requireToken, resolveApiUrl } from '../context.js';
 import { CliError, ExitCode, type ExitCodeValue } from '../errors.js';
 import { contentHash, readIfExists } from '../files.js';
@@ -40,9 +47,11 @@ export async function status(options: GlobalOptions, io: Io): Promise<ExitCodeVa
 	}
 
 	const files = loaded ? await fileStates(loaded) : [];
+	const source = loaded ? sourceOf(loaded.config) : null;
 	report.result({
 		apiUrl: client.baseUrl,
 		config: loaded?.file ?? null,
+		source: source ? { version: source.version ?? null, branch: source.branch ?? null } : null,
 		token: info.token,
 		project: info.project,
 		files,
@@ -57,6 +66,7 @@ export async function status(options: GlobalOptions, io: Io): Promise<ExitCodeVa
 		`Project  ${info.project.name}${info.project.slug ? ` (${info.project.slug})` : ''} ${info.project.id}`,
 	);
 	report.info(`Config   ${loaded?.file ?? 'none — run `uisqueezy init`'}`);
+	if (source) report.info(`Source   ${describeSource(source)}`);
 	if (files.length > 0) {
 		report.info('');
 		const width = Math.max(...files.map((f) => f.path.length));

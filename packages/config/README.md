@@ -20,6 +20,8 @@ It is the single source of truth for the format. The CLI and other UISqueezy int
 |---|---|
 | `projectId` | Project UUID. The access token must belong to this project. |
 | `apiUrl` | Optional. Default `https://api.uisqueezy.com`. |
+| `version` | Optional. Pull this release, e.g. `"1.2.0"`, instead of the current tokens. Not together with `branch`. |
+| `branch` | Optional. Pull this branch (its slug) instead of main; `"main"` is the same as leaving it out. Not together with `version`. |
 | `outputs[].format` | `css`, `scss`, `dtcg`, `resolver`, `tailwind`, `ts`, `js`, `swift`, `kotlin` |
 | `outputs[].path` | File to write, relative to the config file. |
 | `outputs[].dir` | Reserved for multi-file formats (none yet). |

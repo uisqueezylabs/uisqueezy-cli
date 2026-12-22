@@ -49,6 +49,9 @@ export class MockApi {
 		swift: 'import SwiftUI\npublic enum AcmeTokens {} // modes={modes}\n',
 		kotlin: 'package {package}\nobject AcmeTokens\n',
 	};
+	/** Releases (`?version=`) and open branches (`?branch=`) of the project. */
+	releases = ['1.2.0'];
+	branches = ['dark-mode'];
 	/** Responses to send before the normal handling (status codes, e.g. [503, 503]). */
 	failures: Array<{ status: number; headers?: Record<string, string> }> = [];
 	private server?: Server;
@@ -126,11 +129,32 @@ export class MockApi {
 			}
 			const template = this.files[format];
 			if (template === undefined) return error(400, 'BAD_FORMAT', `Unknown format ${format}`);
+			const version = url.searchParams.get('version');
+			const branch = url.searchParams.get('branch');
+			if (version && branch) {
+				return error(
+					400,
+					'EXPORT_SOURCE_INVALID',
+					'Export a release (version) or a branch, not both.',
+				);
+			}
+			if (version && !this.releases.includes(version)) {
+				return error(404, 'NOT_FOUND', `Release not found: ${version}`);
+			}
+			if (branch && branch !== 'main' && !this.branches.includes(branch)) {
+				return error(404, 'BRANCH_NOT_FOUND', `Branch not found: ${branch}`);
+			}
+			const from = version
+				? `/* release ${version} */\n`
+				: branch
+					? `/* branch ${branch} */\n`
+					: '';
 			const body =
 				template
 					.replace('{modes}', modes ?? 'all')
 					.replace('{package}', url.searchParams.get('packageName') ?? 'design.tokens') +
-				(url.searchParams.get('resetDefaults') === 'true' ? '/* reset */\n' : '');
+				(url.searchParams.get('resetDefaults') === 'true' ? '/* reset */\n' : '') +
+				from;
 			const etag = `"${createHash('sha256').update(body).digest('base64url')}"`;
 			if (req.headers['if-none-match'] === etag) return send(304, '', { etag });
 			return send(200, body, { etag });

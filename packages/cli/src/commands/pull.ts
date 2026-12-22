@@ -8,9 +8,9 @@
 import pc from 'picocolors';
 import { ApiClient } from '../api.js';
 import { type CacheState, loadCache, saveCache } from '../cache.js';
-import { loadConfig, targetsOf } from '../config.js';
+import { describeSource, loadConfig, type Source, sourceOf, targetsOf } from '../config.js';
 import { type GlobalOptions, type Io, Reporter, requireToken, resolveApiUrl } from '../context.js';
-import { ExitCode, type ExitCodeValue } from '../errors.js';
+import { CliError, ExitCode, type ExitCodeValue } from '../errors.js';
 import { atomicWrite, contentHash, readIfExists } from '../files.js';
 import { Prompter } from '../prompt.js';
 
@@ -32,7 +32,16 @@ export interface PullResult {
 export async function pull(
 	options: GlobalOptions,
 	io: Io,
-	{ check, prompt: shared }: { check: boolean; prompt?: Prompter },
+	{
+		check,
+		source: flags = {},
+		prompt: shared,
+	}: {
+		check: boolean;
+		/** `--version` / `--branch`; they replace the config's `version` / `branch`. */
+		source?: Source;
+		prompt?: Prompter;
+	},
 ): Promise<ExitCodeValue> {
 	const report = new Reporter(io, options);
 	// In a terminal a pull shows a spinner and coloured lines; CI logs, pipes, --json, --quiet
@@ -51,7 +60,9 @@ export async function pull(
 	});
 	const cache = await loadCache(loaded.dir);
 	const results: PullResult[] = [];
-	const targets = targetsOf(loaded);
+	const source = sourceOf(loaded.config, flags);
+	const targets = targetsOf(loaded, source);
+	const from = describeSource(source);
 
 	const run = async () => {
 		for (const target of targets) {
@@ -63,7 +74,9 @@ export async function pull(
 			const etag =
 				cached && cached.request === url && cached.sha256 === localHash ? cached.etag : undefined;
 
-			const response = await client.export(url, etag);
+			const response = await client.export(url, etag).catch((error: unknown) => {
+				throw releaseNotFound(error, source) ?? error;
+			});
 			const result = { format: target.format, path: target.path };
 			if (response.status === 304) {
 				results.push({ ...result, status: 'unchanged', notModified: true });
@@ -87,7 +100,7 @@ export async function pull(
 	try {
 		if (ui) {
 			await ui.spin(
-				`Pulling ${targets.length} file(s) from UISqueezy`,
+				`Pulling ${targets.length} file(s) from UISqueezy${source.version || source.branch ? ` (${from})` : ''}`,
 				run,
 				() => `Pulled ${targets.length} file(s)`,
 				'Pull failed',
@@ -103,11 +116,15 @@ export async function pull(
 	const written = results.filter((r) => r.status === 'created' || r.status === 'updated');
 	report.result({
 		command: check ? 'pull --check' : 'pull',
+		...(source.version || source.branch
+			? { source: { version: source.version ?? null, branch: source.branch ?? null } }
+			: {}),
 		ok: outOfDate.length === 0,
 		files: results,
 	});
 
 	const width = Math.max(...results.map((r) => r.status.length));
+	if (!ui && (source.version || source.branch)) report.info(`From ${from}`);
 	if (ui) {
 		const styles: Record<string, (text: string) => string> = {
 			created: pc.green,
@@ -135,7 +152,7 @@ export async function pull(
 	if (check) {
 		if (outOfDate.length > 0) {
 			report.problem(
-				`\n${outOfDate.length} of ${results.length} file(s) out of date with UISqueezy. Run \`uisqueezy pull\` and commit the result.`,
+				`\n${outOfDate.length} of ${results.length} file(s) out of date with UISqueezy${source.version || source.branch ? ` (${from})` : ''}. Run \`${pullCommand(flags)}\` and commit the result.`,
 			);
 			return ExitCode.DIFFERENCES;
 		}
@@ -148,6 +165,24 @@ export async function pull(
 			: `\nAll ${results.length} file(s) are up to date.`,
 	);
 	return ExitCode.OK;
+}
+
+/** The command that writes what `--check` compared against. */
+function pullCommand(flags: Source): string {
+	if (flags.version) return `uisqueezy pull --version ${flags.version}`;
+	if (flags.branch) return `uisqueezy pull --branch ${flags.branch}`;
+	return 'uisqueezy pull';
+}
+
+/** The API answers an unknown release with a plain 404 NOT_FOUND. */
+function releaseNotFound(error: unknown, source: Source): CliError | null {
+	if (!source.version || !(error instanceof CliError) || error.code !== 'NOT_FOUND') return null;
+	return new CliError(
+		`Release ${source.version} not found in this project.`,
+		ExitCode.CONFIG,
+		'Check the version (--version or "version" in uisqueezy.config.json); releases are listed on the project’s Releases page.',
+		'RELEASE_NOT_FOUND',
+	);
 }
 
 function remember(

@@ -27,6 +27,10 @@ export interface ExportRequest {
 	resetDefaults?: boolean;
 	/** kotlin only. */
 	packageName?: string;
+	/** A release instead of the current tokens. */
+	version?: string;
+	/** A branch slug instead of main. */
+	branch?: string;
 }
 
 export type ExportResponse =
@@ -75,6 +79,8 @@ export class ApiClient {
 		if (request.modes?.length) query.set('modes', request.modes.join(','));
 		if (request.resetDefaults) query.set('resetDefaults', 'true');
 		if (request.packageName) query.set('packageName', request.packageName);
+		if (request.version) query.set('version', request.version);
+		if (request.branch) query.set('branch', request.branch);
 		return `${this.baseUrl}/api/v1/ui/variables/${encodeURIComponent(request.projectId)}/export?${query}`;
 	}
 
@@ -206,6 +212,22 @@ async function toError(response: Response): Promise<CliError> {
 				? 'Fix "modes" in uisqueezy.config.json.'
 				: undefined;
 		return new CliError(text, ExitCode.CONFIG, hint, code ?? 'BAD_REQUEST');
+	}
+	if (status === 404 && code === 'BRANCH_NOT_FOUND') {
+		return new CliError(
+			text,
+			ExitCode.CONFIG,
+			'Check the branch slug (--branch or "branch" in uisqueezy.config.json); open branches are listed on the project’s Branches page.',
+			code,
+		);
+	}
+	if (status === 409 && code === 'STORE_NOT_ENABLED') {
+		return new CliError(
+			text,
+			ExitCode.CONFIG,
+			'Releases and branches need a design tokens project; pull without --version and --branch.',
+			code,
+		);
 	}
 	if (status === 404) {
 		return new CliError(

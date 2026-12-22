@@ -207,6 +207,87 @@ describe('pull', () => {
 	});
 });
 
+describe('pull a release or a branch', () => {
+	const css = join('src', 'styles', 'acme.css');
+	const config = {
+		projectId: PROJECT_ID,
+		outputs: [{ format: 'css', path: 'src/styles/acme.css' }],
+	};
+	const query = () => api.exportRequests().map((r) => r.url.split('?')[1]);
+
+	it('--version pulls that release, --check compares with it and names the command', async () => {
+		await writeConfig(config);
+		const release = await cli(['pull', '--version', '1.2.0']);
+		expect([release.code, release.stdout]).toEqual([
+			0,
+			expect.stringContaining('From release 1.2.0'),
+		]);
+		expect(await read(join(dir, css))).toBe(`${api.files.css}/* release 1.2.0 */\n`);
+		expect(query()).toEqual(['format=css&version=1.2.0']);
+
+		const same = await cli(['pull', '--check', '--version=1.2.0']);
+		expect(same.code).toBe(0);
+		const current = await cli(['pull', '--check']);
+		expect([current.code, current.stderr]).toEqual([
+			1,
+			expect.stringContaining('Run `uisqueezy pull` and commit'),
+		]);
+		await cli(['pull']);
+		const behind = await cli(['pull', '--check', '--version', '1.2.0']);
+		expect([behind.code, behind.stderr]).toEqual([
+			1,
+			expect.stringContaining('(release 1.2.0). Run `uisqueezy pull --version 1.2.0`'),
+		]);
+	});
+
+	it('takes version or branch from the config; a flag replaces it; branch main is main', async () => {
+		await writeConfig({ ...config, branch: 'dark-mode' });
+		const branch = await cli(['pull', '--json']);
+		expect(JSON.parse(branch.stdout).source).toEqual({ version: null, branch: 'dark-mode' });
+		expect(await read(join(dir, css))).toBe(`${api.files.css}/* branch dark-mode */\n`);
+		expect((await cli(['pull', '--version', '1.2.0'])).code).toBe(0);
+		expect((await cli(['pull', '--branch', 'main'])).code).toBe(0);
+		expect(query()).toEqual([
+			'format=css&branch=dark-mode',
+			'format=css&version=1.2.0',
+			'format=css',
+		]);
+
+		const status = await cli(['status']);
+		expect(status.stdout).toContain('Source   branch dark-mode');
+		await writeConfig({ ...config, version: '1.2.0' });
+		expect(JSON.parse((await cli(['status', '--json'])).stdout).source).toEqual({
+			version: '1.2.0',
+			branch: null,
+		});
+	});
+
+	it('an unknown release or branch → exit 2 with a hint; usage errors → exit 2', async () => {
+		await writeConfig(config);
+		const release = await cli(['pull', '--version', '9.9.9', '--json']);
+		expect(release.code).toBe(2);
+		expect(JSON.parse(release.stdout).error).toMatchObject({
+			code: 'RELEASE_NOT_FOUND',
+			message: 'Release 9.9.9 not found in this project.',
+		});
+		const branch = await cli(['pull', '--branch', 'nope']);
+		expect([branch.code, branch.stderr]).toEqual([
+			2,
+			expect.stringContaining('Branch not found: nope'),
+		]);
+		expect(branch.stderr).toContain('Branches page');
+
+		expect((await cli(['pull', '--version'])).stderr).toContain(
+			'--version needs a release version',
+		);
+		expect((await cli(['pull', '--version', '1.2.0', '--branch', 'dark-mode'])).code).toBe(2);
+		expect((await cli(['status', '--branch', 'dark-mode'])).code).toBe(2);
+		expect(api.exportRequests()).toHaveLength(2);
+		const version = await cli(['--version']);
+		expect([version.code, version.stdout]).toEqual([0, expect.stringMatching(/^\d+\.\d+\.\d+\n$/)]);
+	});
+});
+
 describe('auth and config errors', () => {
 	beforeEach(() => writeConfig(baseConfig));
 

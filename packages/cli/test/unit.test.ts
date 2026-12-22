@@ -10,7 +10,7 @@ import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ApiClient, normalizeApiUrl } from '../src/api.js';
 import { loadCache, saveCache } from '../src/cache.js';
-import { run } from '../src/cli.js';
+import { liftReleaseVersion, run } from '../src/cli.js';
 import type { Io } from '../src/context.js';
 import { ExitCode } from '../src/errors.js';
 import { atomicWrite, contentHash } from '../src/files.js';
@@ -31,6 +31,27 @@ beforeEach(async () => {
 	({ dir, cleanup } = await tempDir());
 });
 afterEach(() => cleanup());
+
+describe('liftReleaseVersion', () => {
+	it('turns --version after pull into the release flag and leaves the rest', () => {
+		expect(liftReleaseVersion(['pull', '--version', '1.2.0', '--check'])).toEqual([
+			'pull',
+			'--pull-version=1.2.0',
+			'--check',
+		]);
+		expect(liftReleaseVersion(['-c', 'pull', 'pull', '--version=2.0.0'])).toEqual([
+			'-c',
+			'pull',
+			'pull',
+			'--pull-version=2.0.0',
+		]);
+		expect(liftReleaseVersion(['--version'])).toEqual(['--version']);
+		expect(liftReleaseVersion(['status', '--version'])).toEqual(['status', '--version']);
+		expect(() => liftReleaseVersion(['pull', '--version', '--check'])).toThrow(
+			'--version needs a release version',
+		);
+	});
+});
 
 describe('files', () => {
 	it('atomicWrite creates directories, replaces files and leaves no temp files', async () => {
