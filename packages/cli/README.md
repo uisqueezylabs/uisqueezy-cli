@@ -112,7 +112,40 @@ Two common setups:
 - **Commit the generated files** and verify them with `pull --check`. Recommended: reviewers see token changes in diffs.
 - **Do not commit them** and run `pull` before the build.
 
-### GitHub Actions
+### GitHub Action
+
+The repository is also a GitHub Action. Add the token as a repository secret, then:
+
+```yaml
+# .github/workflows/tokens.yml
+name: tokens
+on: [pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: uisqueezylabs/uisqueezy-cli@v0.4.0
+        with:
+          token: ${{ secrets.UISQUEEZY_TOKEN }}
+```
+
+It runs `uisqueezy pull --check` and fails the job, with the command to run in the summary, when a file is missing
+or differs. It needs Node.js 20+ on the runner (GitHub-hosted runners have it).
+
+| Input | |
+|---|---|
+| `token` | Required. Access token with `export:read`, from a secret. |
+| `command` | `check` (default) or `pull`, which writes the files. |
+| `version` / `branch` | A release or a branch instead of main, as `pull --version` / `--branch`. |
+| `config` | Path of `uisqueezy.config.json`. Default: the nearest one. |
+| `working-directory` | Directory to run in. Default `.`. |
+| `api-url` | API base URL. |
+| `cli-version` | npm version of the CLI. Default: the version of the action's tag (`v0.4.0` → `0.4.0`), otherwise `latest`. |
+
+The `status` output is `up-to-date`, `out-of-date`, `pulled` or `failed`.
+
+### GitHub Actions without the Action
 
 ```yaml
 # .github/workflows/tokens.yml
@@ -170,6 +203,19 @@ jobs:
 ### GitLab CI
 
 Add `UISQUEEZY_TOKEN` under **Settings → CI/CD → Variables**, marked *Masked* and *Protected*.
+
+The ready-made template adds a `uisqueezy:check` job that runs `pull --check` in merge requests and on the default
+branch:
+
+```yaml
+# .gitlab-ci.yml
+include:
+  - remote: https://raw.githubusercontent.com/uisqueezylabs/uisqueezy-cli/v0.4.0/templates/uisqueezy.gitlab-ci.yml
+```
+
+Change it with job variables: `UISQUEEZY_COMMAND` (`check` or `pull`), `UISQUEEZY_VERSION` or `UISQUEEZY_BRANCH`,
+`UISQUEEZY_CONFIG` and `UISQUEEZY_CLI_VERSION`, e.g.
+`uisqueezy:check: { variables: { UISQUEEZY_VERSION: "1.2.0" } }`. To write the jobs yourself:
 
 ```yaml
 # .gitlab-ci.yml
