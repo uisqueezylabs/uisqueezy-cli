@@ -7,6 +7,7 @@
 import { parseArgs } from 'node:util';
 import { FORMATS } from '@uisqueezy/config';
 import { add, remove } from './commands/add.js';
+import { importTokens } from './commands/import.js';
 import { init } from './commands/init.js';
 import { pull } from './commands/pull.js';
 import { status } from './commands/status.js';
@@ -25,6 +26,10 @@ Usage
   uisqueezy pull --version 1.2.0 the tokens of a release instead of the current ones
   uisqueezy pull --branch <slug> the tokens of a branch instead of main
   uisqueezy status               token, project and the state of each file
+  uisqueezy import <file|dir…> --branch <slug>
+                                 import DTCG or Tokens Studio files into a branch
+  uisqueezy import <file…> --dry-run
+                                 show what an import would change (writes nothing)
 
 Options
   -c, --config <path>    config file (default: nearest uisqueezy.config.json)
@@ -46,6 +51,10 @@ pull options
       --version <ver>    a release (e.g. 1.2.0); replaces "version"/"branch" in the config
       --branch <slug>    a branch (main for main); replaces "version"/"branch" in the config
 
+import options
+      --branch <slug>    the branch to write to (required; main changes through a change request)
+      --dry-run          report created, updated and skipped tokens without writing
+
 add options
   -y, --yes              no prompts: default paths
       --path <file>      output path (single format only)
@@ -55,7 +64,7 @@ Formats
   ${FORMATS.join(', ')}
 
 Environment
-  UISQUEEZY_TOKEN        access token (uisq_pat_…, scope export:read); never put it in the config
+  UISQUEEZY_TOKEN        access token (uisq_pat_…, scope export:read; tokens:write to import); never put it in the config
 
 Exit codes
   0 ok · 1 --check found differences · 2 config or usage error · 3 token/permission · 4 network/server
@@ -75,6 +84,7 @@ const OPTIONS = {
 	path: { type: 'string' },
 	force: { type: 'boolean' },
 	pull: { type: 'boolean' },
+	'dry-run': { type: 'boolean' },
 	branch: { type: 'string' },
 	/** `pull --version <release>`, renamed by {@link liftReleaseVersion}. */
 	'pull-version': { type: 'string' },
@@ -97,10 +107,11 @@ const COMMAND_FLAGS: Record<string, string[]> = {
 	remove: [],
 	pull: ['check', 'pull-version', 'branch'],
 	status: [],
+	import: ['dry-run', 'branch'],
 };
 
 /** Commands that take positional arguments (formats or paths). */
-const WITH_ARGUMENTS = new Set(['add', 'remove']);
+const WITH_ARGUMENTS = new Set(['add', 'remove', 'import']);
 
 /** Runs one CLI invocation and returns the exit code; never throws. */
 export async function run(argv: string[], io: Io): Promise<ExitCodeValue> {
@@ -177,6 +188,12 @@ export async function run(argv: string[], io: Io): Promise<ExitCodeValue> {
 					source: { ...(version ? { version } : {}), ...(branch ? { branch } : {}) },
 				});
 			}
+			case 'import':
+				return await importTokens(options, io, {
+					paths: rest,
+					dryRun: Boolean(values['dry-run']),
+					branch: flagValue('--branch', values.branch),
+				});
 			default:
 				return await status(options, io);
 		}

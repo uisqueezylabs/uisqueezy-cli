@@ -4,8 +4,9 @@
  * Licensed under the MIT License. See LICENSE in the project root.
  * -----------------------------------------------------------------
  */
-import { readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { read, runCli, tempDir, write } from './helpers.js';
 import { MockApi, OTHER_PROJECT_ID, PROJECT_ID } from './mock-server.js';
@@ -22,6 +23,8 @@ beforeEach(async () => {
 	({ dir, cleanup } = await tempDir());
 	api.requests.length = 0;
 	api.failures = [];
+	api.imports.length = 0;
+	api.written.clear();
 });
 afterEach(() => cleanup());
 
@@ -513,5 +516,115 @@ describe('add and remove', () => {
 		await writeConfig(baseConfig);
 		const result = await cli(['init', '--yes']);
 		expect([result.code, result.stderr]).toEqual([2, expect.stringContaining('uisqueezy add')]);
+	});
+});
+
+const STUDIO = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'tokens-studio');
+
+describe('import', () => {
+	const importCli = (args: string[], token: string | null = 'uisq_pat_import') =>
+		cli(['import', ...args], token);
+
+	beforeEach(async () => {
+		await cp(STUDIO, join(dir, 'tokens'), { recursive: true });
+		await writeConfig(baseConfig);
+	});
+
+	it('imports a Tokens Studio folder into a branch without losing a file or a token', async () => {
+		const result = await importCli(['tokens', '--branch', 'dark-mode']);
+		expect(result.stderr).toBe('');
+		expect(result.code).toBe(0);
+		expect(result.stdout).toContain('Imported into branch dark-mode.');
+		expect(result.stdout).toContain('Source   tokens-studio, 5 files, 6 tokens');
+		expect(result.stdout).toMatch(/Variables\s+6\s+0\s+0/);
+		expect(result.stdout).not.toContain('Skipped');
+		expect(result.stdout).toContain('merge it with a change request');
+
+		const [sent] = api.imports;
+		expect(sent).toMatchObject({ dryRun: false, branch: 'dark-mode' });
+		expect(sent!.files.map((f) => f.name)).toEqual([
+			'$metadata.json',
+			'$themes.json',
+			'core/base.json',
+			'theme/brand-a.json',
+			'theme/brand-b.json',
+		]);
+		for (const file of sent!.files) {
+			expect(file.content).toBe(await read(join(dir, 'tokens', ...file.name.split('/'))));
+		}
+
+		const again = await importCli(['tokens', '--branch', 'dark-mode', '--json']);
+		expect(again.code).toBe(0);
+		expect(JSON.parse(again.stdout)).toMatchObject({
+			projectId: PROJECT_ID,
+			branch: 'dark-mode',
+			dryRun: false,
+			variables: { created: 0, updated: 0, unchanged: 6 },
+		});
+	});
+
+	it('--dry-run writes nothing, may compare with main and shows skipped tokens as a table', async () => {
+		await write(
+			join(dir, 'brand.tokens.json'),
+			JSON.stringify({
+				color: { $type: 'color', brand: { $value: '#3366ff' } },
+				motion: { $type: 'duration', fast: { $value: '120ms' } },
+			}),
+		);
+		const preview = await importCli(['brand.tokens.json', '--dry-run']);
+		expect(preview.code).toBe(0);
+		expect(preview.stdout).toContain('Dry run against main: nothing was written.');
+		expect(preview.stdout).toMatch(/would create\s+would update\s+unchanged/);
+		expect(preview.stdout).toMatch(/Variables\s+1\s+0\s+0/);
+		expect(preview.stdout).toContain('Skipped (not imported) (1)');
+		expect(preview.stdout).toMatch(/UNSUPPORTED_TYPE\s+motion\.fast\s+Unsupported type "duration"/);
+		expect(api.imports).toEqual([expect.objectContaining({ dryRun: true, branch: null })]);
+		expect(api.written.size).toBe(0);
+
+		const onBranch = await importCli(['brand.tokens.json', '--dry-run', '--branch', 'dark-mode']);
+		expect(onBranch.stdout).toContain('Dry run against dark-mode');
+		expect(api.written.size).toBe(0);
+	});
+
+	it('needs a branch for a real import, and refuses main', async () => {
+		for (const args of [['tokens'], ['tokens', '--branch', 'main']]) {
+			const result = await importCli(args);
+			expect(result.code).toBe(2);
+			expect(result.stderr).toContain('Imports go to a branch: pass --branch <slug>.');
+		}
+		expect(api.imports).toHaveLength(0);
+	});
+
+	it('maps token and branch errors to exit codes with a hint', async () => {
+		const readOnly = await importCli(['tokens', '--branch', 'dark-mode'], 'uisq_pat_good');
+		expect(readOnly.code).toBe(3);
+		expect(readOnly.stderr).toContain('tokens:write');
+		expect(readOnly.stderr).toContain('Can import into branches');
+
+		const unknown = await importCli(['tokens', '--branch', 'nope']);
+		expect(unknown.code).toBe(2);
+		expect(unknown.stderr).toContain('Branch not found: nope');
+
+		const other = await importCli(['tokens', '--branch', 'dark-mode'], 'uisq_pat_other');
+		expect(other.code).toBe(3);
+	});
+
+	it('without a config imports into the token’s project; checks files before sending', async () => {
+		await rm(join(dir, 'uisqueezy.config.json'));
+		const result = await importCli(['tokens/core/base.json', '--branch', 'dark-mode', '--json']);
+		expect(result.code).toBe(0);
+		expect(JSON.parse(result.stdout)).toMatchObject({ projectId: PROJECT_ID });
+
+		const missing = await importCli(['nope.json', '--dry-run']);
+		expect([missing.code, missing.stderr]).toEqual([
+			2,
+			expect.stringContaining('File not found: nope.json'),
+		]);
+
+		await mkdir(join(dir, 'empty'));
+		expect((await importCli(['empty', '--dry-run'])).code).toBe(2);
+		expect((await importCli(['--dry-run'])).code).toBe(2);
+		expect((await importCli(['tokens', '--check'])).code).toBe(2);
+		expect(api.imports).toHaveLength(1);
 	});
 });

@@ -33,6 +33,45 @@ export interface ExportRequest {
 	branch?: string;
 }
 
+export interface ImportFile {
+	/** Relative path with `/`, e.g. `core/base.json`: Tokens Studio sets are matched by it. */
+	name: string;
+	content: Buffer;
+}
+
+export interface ImportRequest {
+	projectId: string;
+	files: ImportFile[];
+	dryRun: boolean;
+	/** The branch slug the import writes to; a token can import into a branch only. */
+	branch?: string;
+}
+
+export interface ImportIssue {
+	code: string;
+	message: string;
+	path?: string;
+	file?: string;
+}
+
+export interface ImportCounts {
+	created: number;
+	updated: number;
+	unchanged: number;
+}
+
+/** `POST /api/v1/tokens/:projectId/import`: what was (or, on a dry run, would be) written. */
+export interface ImportReport {
+	dryRun: boolean;
+	source: { kind: string; files: string[]; tokens: number };
+	collections: { created: string[]; updated: string[] };
+	variables: ImportCounts;
+	styles: ImportCounts;
+	skipped: ImportIssue[];
+	warnings: ImportIssue[];
+	changeSetId?: string | null;
+}
+
 export type ExportResponse =
 	| { status: 200; body: Buffer; etag: string | null }
 	| { status: 304; etag: string | null };
@@ -51,6 +90,9 @@ export interface ApiClientOptions {
 
 const TOKEN_HINT =
 	'Create an access token under project settings → Access tokens (scope export:read) and set UISQUEEZY_TOKEN.';
+
+const IMPORT_TOKEN_HINT =
+	'Create a CLI token with "Can import into branches" (scope tokens:write) under the project’s Integrations → CLI and set UISQUEEZY_TOKEN.';
 
 /** `https://api.uisqueezy.com`, `…/api` and `…/api/v1` all mean the same server. */
 export function normalizeApiUrl(url: string): string {
@@ -99,6 +141,36 @@ export class ApiClient {
 		return info;
 	}
 
+	/**
+	 * Sends token files to the import. A real import is sent once (a retry could write twice); a dry
+	 * run writes nothing and is retried like a download.
+	 */
+	async importTokens(request: ImportRequest): Promise<ImportReport> {
+		const query = new URLSearchParams();
+		if (request.dryRun) query.set('dryRun', 'true');
+		if (request.branch) query.set('branch', request.branch);
+		const form = new FormData();
+		for (const file of request.files) {
+			form.append('files', new Blob([file.content], { type: 'application/json' }), file.name);
+		}
+		const url = `${this.baseUrl}/api/v1/tokens/${encodeURIComponent(request.projectId)}/import${query.size ? `?${query}` : ''}`;
+		const response = await this.send(
+			url,
+			{ accept: 'application/json' },
+			{ method: 'POST', body: form, retry: request.dryRun },
+		);
+		if (!response.ok) throw await toError(response, 'import');
+		const body = (await response.json()) as { data?: ImportReport } & Partial<ImportReport>;
+		const report = body.data ?? (body as ImportReport);
+		if (!report?.variables || !report.source) {
+			throw new CliError(
+				`Unexpected response from ${this.baseUrl}; is apiUrl a UISqueezy API?`,
+				ExitCode.NETWORK,
+			);
+		}
+		return report;
+	}
+
 	/** Downloads an export; with `etag` the server answers 304 when the content is unchanged. */
 	async export(url: string, etag?: string): Promise<ExportResponse> {
 		const response = await this.send(url, etag ? { 'if-none-match': etag } : {});
@@ -108,8 +180,14 @@ export class ApiClient {
 		return { status: 200, body: Buffer.from(await response.arrayBuffer()), etag: responseEtag };
 	}
 
-	private async send(url: string, headers: Record<string, string>): Promise<Response> {
+	private async send(
+		url: string,
+		headers: Record<string, string>,
+		request: { method: string; body?: FormData; retry: boolean } = { method: 'GET', retry: true },
+	): Promise<Response> {
 		const init = {
+			method: request.method,
+			body: request.body,
 			headers: {
 				authorization: `Bearer ${this.options.token}`,
 				'user-agent': USER_AGENT,
@@ -119,7 +197,7 @@ export class ApiClient {
 		};
 		let retriedRateLimit = false;
 		for (let attempt = 0; ; attempt++) {
-			const canRetry = attempt < this.retryDelaysMs.length;
+			const canRetry = request.retry && attempt < this.retryDelaysMs.length;
 			let response: Response;
 			try {
 				response = await this.fetchImpl(url, {
@@ -173,7 +251,7 @@ function networkError(url: string, error: unknown): CliError {
 }
 
 /** Maps an error response (`{ data: { code, message } }` envelope) to a CLI error and exit code. */
-async function toError(response: Response): Promise<CliError> {
+async function toError(response: Response, use: 'export' | 'import' = 'export'): Promise<CliError> {
 	let code: string | undefined;
 	let message: string | undefined;
 	try {
@@ -189,21 +267,28 @@ async function toError(response: Response): Promise<CliError> {
 	const status = response.status;
 	const text = message ?? `HTTP ${status}`;
 
+	const tokenHint = use === 'import' ? IMPORT_TOKEN_HINT : TOKEN_HINT;
 	if (status === 401) {
 		return new CliError(
 			`The access token was rejected: ${message ?? 'invalid or revoked token'}.`,
 			ExitCode.AUTH,
-			TOKEN_HINT,
+			tokenHint,
 			code ?? 'UNAUTHORIZED',
 		);
 	}
 	if (status === 403) {
 		const hint =
 			code === 'INSUFFICIENT_SCOPE'
-				? 'Give the token the export:read scope (project settings → Access tokens) or create a new one.'
+				? use === 'import'
+					? IMPORT_TOKEN_HINT
+					: 'Give the token the export:read scope (project settings → Access tokens) or create a new one.'
 				: code === 'TOKEN_PROJECT_MISMATCH'
 					? 'The token belongs to another project. Check projectId in uisqueezy.config.json (`uisqueezy status` shows the token’s project).'
-					: TOKEN_HINT;
+					: code === 'TOKEN_BRANCH_REQUIRED'
+						? 'A token imports into a branch only: pass --branch <slug>, then merge the branch with a change request. --dry-run previews against main.'
+						: code === 'TOKEN_CREATOR_NO_ACCESS'
+							? 'The person who created this token can no longer edit the project’s tokens; create a new token.'
+							: tokenHint;
 		return new CliError(text, ExitCode.AUTH, hint, code ?? 'FORBIDDEN');
 	}
 	if (status === 400 || status === 422) {
@@ -219,6 +304,22 @@ async function toError(response: Response): Promise<CliError> {
 			ExitCode.CONFIG,
 			'Check the branch slug (--branch or "branch" in uisqueezy.config.json); open branches are listed on the project’s Branches page.',
 			code,
+		);
+	}
+	if (status === 409 && code === 'BRANCH_NOT_OPEN') {
+		return new CliError(
+			text,
+			ExitCode.CONFIG,
+			'The branch was merged or archived; create a new branch on the project’s Branches page.',
+			code,
+		);
+	}
+	if (status === 402) {
+		return new CliError(
+			text,
+			ExitCode.AUTH,
+			'The token’s creator has no credits left for an import; try again when the credits renew.',
+			code ?? 'INSUFFICIENT_CREDITS',
 		);
 	}
 	if (status === 409 && code === 'STORE_NOT_ENABLED') {
