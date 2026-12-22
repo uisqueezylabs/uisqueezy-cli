@@ -1,5 +1,11 @@
 # @uisqueezy/config
 
+## 1.2.0
+
+### Minor Changes
+
+- 07e9adf: `uisqueezy pull --version 1.2.0` pulls the tokens of a release and `uisqueezy pull --branch <slug>` those of a branch, also with `--check`. The config takes the same choice as optional `version` or `branch` fields, and `uisqueezy status` shows it.
+
 ## 1.1.0
 
 ### Minor Changes

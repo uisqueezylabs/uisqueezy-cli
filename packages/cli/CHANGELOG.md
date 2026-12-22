@@ -1,5 +1,16 @@
 # @uisqueezy/cli
 
+## 0.4.0
+
+### Minor Changes
+
+- 697f760: `uisqueezy import <file or folder…> --branch <slug>` imports DTCG or Tokens Studio files into a branch with a token that has the `tokens:write` scope, and prints created, updated, unchanged and skipped tokens as a table. `--dry-run` writes nothing and may compare with main; a real import never goes to main and is not retried.
+- 07e9adf: `uisqueezy pull --version 1.2.0` pulls the tokens of a release and `uisqueezy pull --branch <slug>` those of a branch, also with `--check`. The config takes the same choice as optional `version` or `branch` fields, and `uisqueezy status` shows it.
+
+### Patch Changes
+
+- 8cc0dca: The repository is now a GitHub Action (`uses: uisqueezylabs/uisqueezy-cli@v0.4.0`) that runs `pull --check` (or `pull`), and `templates/uisqueezy.gitlab-ci.yml` is a GitLab CI template to include. Both take a release or a branch and are described under CI in the README.
+
 ## 0.3.0
 
 ### Minor Changes
