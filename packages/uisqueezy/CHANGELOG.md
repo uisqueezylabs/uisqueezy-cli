@@ -1,5 +1,14 @@
 # uisqueezy
 
+## 0.4.0
+
+### Patch Changes
+
+- Updated dependencies [8cc0dca]
+- Updated dependencies [697f760]
+- Updated dependencies [07e9adf]
+  - @uisqueezy/cli@0.4.0
+
 ## 0.3.0
 
 ### Minor Changes
