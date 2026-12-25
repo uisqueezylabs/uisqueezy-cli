@@ -82,7 +82,7 @@ describe('validateConfig', () => {
 			}),
 		).toEqual([
 			'outputs[0]: Missing "path": the file to write, relative to the config file.',
-			'outputs[1].dir: "dir" is reserved for multi-file formats; css writes one file — use "path".',
+			'outputs[1].dir: "dir" is reserved for multi-file formats; css writes one file, so use "path".',
 			'outputs[2].modes: "modes" is not supported for dtcg (only css, scss, tailwind, ts, js, swift, kotlin).',
 			'outputs[3].options.resetDefaults: "resetDefaults" applies to the tailwind format only.',
 			'outputs[3].options.types: "types" applies to the js format only.',
