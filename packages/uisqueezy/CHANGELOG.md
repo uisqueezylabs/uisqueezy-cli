@@ -1,5 +1,12 @@
 # uisqueezy
 
+## 0.4.1
+
+### Patch Changes
+
+- Updated dependencies [b4579e8]
+  - @uisqueezy/cli@0.4.1
+
 ## 0.4.0
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @uisqueezy/config
 
+## 1.2.1
+
+### Patch Changes
+
+- b4579e8: Help, status and config error messages use plainer punctuation. Nothing changes in how the commands work.
+
 ## 1.2.0
 
 ### Minor Changes

@@ -1,6 +1,6 @@
 {
   "name": "@uisqueezy/config",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Schema, types and validation for uisqueezy.config.json (UISqueezy CLI and integrations).",
   "license": "MIT",
   "author": "UISqueezy Inc.",
