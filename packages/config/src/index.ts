@@ -205,7 +205,7 @@ export function validateConfig(input: unknown): ValidationResult {
 		if (output.dir !== undefined) {
 			error(
 				'dir',
-				`"dir" is reserved for multi-file formats; ${output.format} writes one file — use "path".`,
+				`"dir" is reserved for multi-file formats; ${output.format} writes one file, so use "path".`,
 			);
 		} else if (output.path === undefined) {
 			error('', 'Missing "path": the file to write, relative to the config file.');

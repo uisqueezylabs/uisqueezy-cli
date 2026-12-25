@@ -1,7 +1,7 @@
 # @uisqueezy/config
 
 Schema, TypeScript type and validation for `uisqueezy.config.json`, the configuration file of the [UISqueezy CLI](../cli).
-It is the single source of truth for the format. The CLI and other UISqueezy integrations all use this package.
+The CLI and other UISqueezy integrations all read the format from this package.
 
 ```jsonc
 {

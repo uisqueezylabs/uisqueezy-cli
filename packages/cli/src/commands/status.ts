@@ -65,7 +65,7 @@ export async function status(options: GlobalOptions, io: Io): Promise<ExitCodeVa
 	report.info(
 		`Project  ${info.project.name}${info.project.slug ? ` (${info.project.slug})` : ''} ${info.project.id}`,
 	);
-	report.info(`Config   ${loaded?.file ?? 'none — run `uisqueezy init`'}`);
+	report.info(`Config   ${loaded?.file ?? 'none (run `uisqueezy init`)'}`);
 	if (source) report.info(`Source   ${describeSource(source)}`);
 	if (files.length > 0) {
 		report.info('');

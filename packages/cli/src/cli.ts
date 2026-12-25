@@ -15,7 +15,7 @@ import { DEFAULT_TOKEN_ENV, type GlobalOptions, type Io } from './context.js';
 import { CliError, configError, ExitCode, type ExitCodeValue } from './errors.js';
 import { VERSION } from './version.js';
 
-const HELP = `uisqueezy ${VERSION} — pull UISqueezy design tokens into your repo
+const HELP = `uisqueezy ${VERSION}: pull UISqueezy design tokens into your repo
 
 Usage
   uisqueezy init                 create uisqueezy.config.json (asks for format and paths)
@@ -67,7 +67,7 @@ Environment
   UISQUEEZY_TOKEN        access token (uisq_pat_…, scope export:read; tokens:write to import); never put it in the config
 
 Exit codes
-  0 ok · 1 --check found differences · 2 config or usage error · 3 token/permission · 4 network/server
+  0 ok, 1 --check found differences, 2 config or usage error, 3 token/permission, 4 network/server
 `;
 
 const OPTIONS = {
